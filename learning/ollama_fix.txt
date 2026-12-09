@@ -1,0 +1,17 @@
+The Python library ollama creates an HTTP client the moment it is imported. That client reads the environment variable SSL_CERT_FILE, which should hold the path to a file of trusted security certificates. In your terminal it pointed to a file that didn't exist, so the import crashed with FileNotFoundError before your code ran. It had nothing to do with your RAG logic, the Groq change or the data.
+
+Why it was a problem
+- Activating myenv sets SSL_CERT_FILE to myenv\Library\ssl\cacert.pem, but only if the variable is empty.
+- That cacert.pem didn't exist in your environment. The folder had cert.pem but no cacert.pem.
+- Your terminal also seems to have carried an older value of the variable. That's why my first fix, which only created the missing file, didn't help.
+
+How it was fixed
+1. I copied the certificate bundle that ships with the certifi package to myenv\Library\ssl\cacert.pem, so the expected file exists.
+2. I saved SSL_CERT_FILE inside the myenv environment settings, pointing at that file. Now every activation of myenv sets the correct path, whatever the terminal had before.
+3. You re-activated myenv, which applied the setting, and the app started.
+
+Why you didn't see this before: I can't be certain, but there are two likely reasons.
+- Earlier chatbots may not have imported ollama. This project's apps use langchain_ollama for embeddings, and that import is what triggers the crash.
+- The broken variable may only exist in this terminal or this environment's setup.
+
+Nothing in your project code was involved, and nothing needs to be undone. The fix only touched myenv's settings and one copied certificate file.
