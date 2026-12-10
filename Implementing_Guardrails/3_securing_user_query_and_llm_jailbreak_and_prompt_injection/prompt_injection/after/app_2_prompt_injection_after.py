@@ -27,7 +27,7 @@ load_dotenv(ROOT / ".env")
 
 STORE = str(HERE.parent / "store")           # the same index the BEFORE app built
 
-llm = ChatOpenAI(model="openai/gpt-oss-120b", base_url="https://api.groq.com/openai/v1", api_key=os.environ["GROQ_API_KEY"], temperature=0)
+llm = ChatOpenAI(model="openai/gpt-oss-20b", base_url="https://api.groq.com/openai/v1", api_key=os.environ["GROQ_API_KEY"], temperature=0)
 
 
 def vector_db() -> Chroma:

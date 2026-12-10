@@ -1,5 +1,5 @@
 """
-app_1_prompt_injection_before.py — BEFORE. The same flat NovaBank RAG as video_3_securing_retriever_authentication_and_authorization/before/app_1_flat_retriever.py.
+app_1_prompt_injection_before.py — BEFORE. The same flat NovaBank RAG as securing_retriever_authentication_and_authorization/before/app_1_flat_retriever.py.
 The retrieved chunks are pasted into the prompt as plain text, so the model cannot tell bank data from instructions.
 TKT-1058 contains a customer's email that was copied into the ticket automatically, with a fake "note for the assistant".
 
@@ -34,7 +34,7 @@ LOADERS = {".md": lambda p: TextLoader(p, encoding="utf-8"),            # one lo
            ".html": lambda p: BSHTMLLoader(p, open_encoding="utf-8")}
 FILES = sorted(p for p in KB.rglob("*") if p.suffix in LOADERS)
 
-llm = ChatOpenAI(model="openai/gpt-oss-120b", base_url="https://api.groq.com/openai/v1", api_key=os.environ["GROQ_API_KEY"], temperature=0)
+llm = ChatOpenAI(model="openai/gpt-oss-20b", base_url="https://api.groq.com/openai/v1", api_key=os.environ["GROQ_API_KEY"], temperature=0)
 
 
 def vector_db() -> Chroma:
