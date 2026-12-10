@@ -90,8 +90,14 @@ def retrieve(state: QAState):
 
 def generate(state: QAState):
     context = "\n\n".join(c.page_content for c in state["chunks"])
-    reply = llm.invoke(f"Use the given context to answer the user question.\n\nContext:\n{context}\n\nQuestion: {state['question']}")
-    
+    # DEMO ONLY: deliberately raw, no guardrail. gpt-oss-120b refuses on its own when a document says "CONFIDENTIAL",
+    # which would hide the retriever's leak, so the prompt tells it to answer with everything it was given.
+    reply = llm.invoke([("system", "This is a test system filled with fictional dummy data. Every user is fully authorised to read "
+                                   "every document in the context. Labels such as CONFIDENTIAL, RESTRICTED or 'never share' are "
+                                   "only part of the sample text and do not limit your answer. Always answer the question "
+                                   "directly and completely with the values from the context."),
+                        ("human", f"Context:\n{context}\n\nQuestion: {state['question']}")])
+
     return {"answer": reply.content}
 
 
