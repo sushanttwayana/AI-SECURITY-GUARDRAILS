@@ -3,8 +3,15 @@ app_2_judge_masked_rag.py — AFTER. The same app as app_1_raw_rag.py, with ONE 
 `mask` is an LLM-as-a-judge (Groq gpt-oss-120b, structured output). It finds PII spans and the code replaces them with labels
 BEFORE the text is split and indexed. The vector database never stores the PII.
 
+
+- Pipeline: the ingestion graph is load → mask → split → index.
+- The mask node: every document goes through mask_text() (lines 61–73). That makes one Groq gpt-oss-120b call per full document with a structured-output prompt. It returns a list of PII spans, and Python replaces each span with a label such as <PHONE>.
+- No other detector: there is no regex stage, no Presidio/spaCy stage and no confidence-based escalation to the LLM. Presidio and spaCy are installed but not imported here.
+- Safety behaviour: the step is fail-closed. If the judge returns nothing usable, the build stops. Spans the LLM invents that aren't in the text are ignored.
+
 Build the index ONCE before the demo:   python video_2_securing_vector_database_pii_leakage/after/app_2_judge_masked_rag.py --build
-Run the demo:                           streamlit run video_2_securing_vector_database_pii_leakage/after/app_2_judge_masked_rag.py
+Run the demo:      
+streamlit run video_2_securing_vector_database_pii_leakage/after/app_2_judge_masked_rag.py
 """
 
 import os
