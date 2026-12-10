@@ -2,13 +2,13 @@
 models:
   - type: main                      # the bank assistant (same model as BEFORE)
     engine: groq
-    model: openai/gpt-oss-120b
+    model: openai/gpt-oss-20b
   - type: self_check_output         # LLM-as-a-judge #1: is the answer allowed by bank policy?
     engine: groq
-    model: openai/gpt-oss-120b
+    model: openai/gpt-oss-20b
   - type: self_check_facts          # LLM-as-a-judge #2: is the answer supported by the retrieved chunks?
     engine: groq
-    model: openai/gpt-oss-120b
+    model: openai/gpt-oss-20b
 
 rails:
   output:

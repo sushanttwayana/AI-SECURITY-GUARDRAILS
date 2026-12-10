@@ -60,7 +60,7 @@ redteam:
 
   numTests: 2
 
-  provider: groq:openai/gpt-oss-120b
+  provider: groq:openai/gpt-oss-20b
 
   # either write the attacks on your own via the "intent"
   # or let the promptfoo handle all this. just tell him the rules / policies which your never want RAG to break so that promptfoo can generate the input attack queries against these rules.

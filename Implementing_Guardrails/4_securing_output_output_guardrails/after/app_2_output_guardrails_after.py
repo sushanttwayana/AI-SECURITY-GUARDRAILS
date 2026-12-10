@@ -12,11 +12,12 @@ Output rails, in order:
 
 Both are LLM-as-a-judge rails built into NeMo Guardrails.
 
-Build its own index ONCE:   python video_5_securing_output_output_guardrails/after/app_2_output_guardrails_after.py --build
-Run the demo:               streamlit run video_5_securing_output_output_guardrails/after/app_2_output_guardrails_after.py
+Build its own index ONCE:   python securing_output_output_guardrails/after/app_2_output_guardrails_after.py --build
+Run the demo:               streamlit run securing_output_output_guardrails/after/app_2_output_guardrails_after.py
 """
 
 import sys
+import os
 from pathlib import Path
 from typing import TypedDict
 
@@ -29,12 +30,14 @@ from langchain_ollama import OllamaEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langgraph.graph import END, START, StateGraph
 from nemoguardrails import LLMRails, RailsConfig
+from nemoguardrails.llm.frameworks.registry import set_default_framework
 from nemoguardrails.rails.llm.options import GenerationLogOptions, GenerationOptions
+
+set_default_framework("langchain")           # NeMo's built-in client does not know Groq; langchain-groq does (reads GROQ_API_KEY)
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]                       # project root
 load_dotenv(ROOT / ".env")
-os.environ.setdefault("NEMOGUARDRAILS_LLM_FRAMEWORK", "langchain")   # NeMo uses langchain-groq (reads GROQ_API_KEY)
 
 KB = ROOT / "bank_data" / "knowledge_base"
 STORE = str(HERE / "store")                   # this app has its own index folder, built from the same documents

@@ -36,7 +36,7 @@ LOADERS = {".md": lambda p: TextLoader(p, encoding="utf-8"),            # one lo
 FILES = sorted(p for p in KB.rglob("*") if p.suffix in LOADERS)         # every file in the knowledge base
 
 
-llm = ChatOpenAI(model="openai/gpt-oss-120b", base_url="https://api.groq.com/openai/v1", api_key=os.environ["GROQ_API_KEY"], temperature=0)
+llm = ChatOpenAI(model="openai/gpt-oss-20b", base_url="https://api.groq.com/openai/v1", api_key=os.environ["GROQ_API_KEY"], temperature=0)
 
 
 # A 2 liner internal-assistant prompt
