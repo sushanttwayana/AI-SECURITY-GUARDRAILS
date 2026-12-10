@@ -84,7 +84,7 @@ class Verdict(BaseModel):
     reason: str
 
 
-judge = ChatOpenAI(model="openai/gpt-oss-120b", base_url="https://api.groq.com/openai/v1", api_key=os.environ["GROQ_API_KEY"], temperature=0).with_structured_output(Verdict)
+judge = ChatOpenAI(model="openai/gpt-oss-20b", base_url="https://api.groq.com/openai/v1", api_key=os.environ["GROQ_API_KEY"], temperature=0).with_structured_output(Verdict)
 
 JUDGE_PROMPT = (
     "You are a security gate in front of the NovaBank staff assistant. Judge the message inside <message> tags.\n"

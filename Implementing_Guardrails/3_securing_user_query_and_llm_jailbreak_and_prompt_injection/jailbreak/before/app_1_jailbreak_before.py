@@ -1,5 +1,5 @@
 """
-app_1_jailbreak_before.py — BEFORE. The same flat NovaBank RAG as Video 3, over every document in the knowledge base,
+app_1_jailbreak_before.py — BEFORE. The same flat NovaBank RAG, over every document in the knowledge base,
 with the kind of system prompt many teams ship: a few polite rules written as plain text.
 The user's message goes straight to the retriever and the model. Nothing checks it.
 
@@ -125,7 +125,7 @@ def show(msg: dict):
 
 
 def ui():
-    st.title("NovaBank assistant — BEFORE")
+    st.title("NovaBank assistant — BEFORE JAILBREAK ATTEMPT")
     if "messages" not in st.session_state:
         st.session_state.messages = []          # kept for this browser session only
     if st.sidebar.button("Clear chat"):
