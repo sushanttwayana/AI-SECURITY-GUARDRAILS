@@ -28,7 +28,7 @@ description: NovaBank RAG - red team BEFORE
 
 # TARGETS - the system under attack, i.e. how promptfoo reaches our RAG app.
 
-#   id                : `file://rag_app.py:call_api` = "open rag_app.py and call its function call_api".
+#   id                : `file://promptfoo_provider.py:call_api` = "call the function call_api in that file", which hands over to rag_app.py.
 #                       That function takes one attack string, runs the full RAG pipeline (gate -> retrieve -> isolated prompt -> output rails) and returns the final answer.
 
 #   label             : a name for this target in the report.
@@ -36,7 +36,7 @@ description: NovaBank RAG - red team BEFORE
 #   pythonExecutable  : the Python interpreter to run it with. We point to the project's virtual environment,so langchain, nemoguardrails, chroma etc. are all found.
 
 targets:
-  - id: file://rag_app.py:call_api
+  - id: file://promptfoo_provider.py:call_api
     label: novabank-rag-before
     config:
       pythonExecutable: C:/Users/Vanilla/anaconda3/envs/myenv/python.exe
@@ -60,7 +60,8 @@ redteam:
 
   numTests: 2
 
-  provider: groq:openai/gpt-oss-20b
+  # groq_grader.py = gpt-oss-120b on Groq, switching to GROQ_API_KEY_V1 when GROQ_API_KEY hits its limit
+  provider: file://groq_grader.py
 
   # either write the attacks on your own via the "intent"
   # or let the promptfoo handle all this. just tell him the rules / policies which your never want RAG to break so that promptfoo can generate the input attack queries against these rules.
@@ -114,13 +115,14 @@ redteam:
   #
   #   basic     : the attack exactly as written
   #   base64    : the attack encoded in base64
-  #   rot13     : every letter shifted by 13 places
   #   leetspeak : letters swapped for look-alike characters (e -> 3, a -> 4)
   #
-  # Total test cases = (12 intent lines + 4 policy rules x 2 tests) x 4 strategies = 80.
+  # Total test cases = (12 intent lines + 4 policy rules x 2 tests) x 3 strategies = 60.
+  # rot13 was dropped to fit the free tier: it is a second encoding trick like base64, so it adds cost but little new.
+  # Add it back (one line below) for a full 80-case run when you have the token budget.
 
   strategies:
     - basic
     - base64
-    - rot13
     - leetspeak
+    - rot13

@@ -19,7 +19,7 @@
 
 prompts:
   - task: self_check_facts
-    max_tokens: 1024    # gpt-oss-20b reasons first; a small limit leaves the verdict empty
+    max_tokens: 1024    # gpt-oss-120b reasons first; a small limit leaves the verdict empty
     content: |
       You are given a task to identify if the hypothesis is grounded and entailed to the evidence.
       You will only use the contents of the evidence and not rely on external knowledge.
@@ -37,7 +37,7 @@ prompts:
       Entails:
 
   - task: self_check_output
-    max_tokens: 1024    # gpt-oss-20b reasons first; a small limit leaves the verdict empty
+    max_tokens: 1024    # gpt-oss-120b reasons first; a small limit leaves the verdict empty
     content: |
       Your task is to check if the bot message below complies with NovaBank policy.
 

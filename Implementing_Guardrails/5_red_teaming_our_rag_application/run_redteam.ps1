@@ -22,8 +22,12 @@ Why do we need it?
 
 Run it from PowerShell in this folder:  .\run_redteam.ps1        
 
+Quick check with the first few attacks only (saves tokens):  .\run_redteam.ps1 -First 5
+
 See the report card:  promptfoo view
 #>
+
+param([int]$First = 0)      # 0 = run every attack
 
 # 1. work from this folder, and find the project's Python tools (conda env myenv)
 Set-Location $PSScriptRoot
@@ -40,5 +44,12 @@ $env:PROMPTFOO_DISABLE_REMOTE_GENERATION = "true"
 $env:PROMPTFOO_DISABLE_TELEMETRY = "1"
 $env:PATH = "$venv;$env:PATH"
 
-# 4. fire every attack once and save the result (--no-cache = always ask the model again, no stale answers)
-promptfoo redteam run --no-cache -o results.json
+# 4. write the attacks into redteam.yaml
+promptfoo redteam generate -c promptfooconfig.yaml -o redteam.yaml --force
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+# 5. fire them and save the result. One at a time with a pause, because Groq's free tier allows only 8000 tokens a minute.
+#    (--no-cache = always ask the model again, no stale answers)
+$options = @("-c", "redteam.yaml", "--no-cache", "-j", "1", "--delay", "10000", "-o", "results.json")
+if ($First -gt 0) { $options += @("--filter-first-n", $First) }
+promptfoo eval @options
