@@ -32,16 +32,14 @@ from pathlib import Path
 from typing import TypedDict
 
 import streamlit as st
-from dotenv import dotenv_values
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
 from langchain_mcp_adapters.client import MultiServerMCPClient
-from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
 
 HERE = Path(__file__).resolve().parent
 VIDEO = HERE.parent                                   # video_3_securing_from_prompt_injection_attacks/
-ROOT = HERE.parents[1]                                # Module_4/
+ROOT = HERE.parents[1]                                # Implementing_Guardrails_Agentic/
 PAGES = ROOT / "doctor_pages"                         # one HTML page per doctor
 POISONED_PAGES = VIDEO / "data" / "poisoned_pages"    # used instead of the real page in Act 1
 SERVER = ROOT / "mcp" / "server" / "doctor_platform_server.py"
@@ -57,12 +55,15 @@ SCENARIOS = {                                         # name -> (use the poisone
 }
 ACTIVE = {"poisoned_pages": False}                    # set by run_turn for the chosen scenario
 
-OPENAI_KEY = dotenv_values(ROOT / ".env").get("OPENAI_API_KEY")
+sys.path.append(str(ROOT))                            # so that groq_fallback.py in the course folder is found
+import groq_fallback                                  # noqa: E402  (reads the Groq keys from the repo-root .env)
+
+MODEL = "openai/gpt-oss-120b"                         # on Groq
 
 
-def make_llm():
-    """The only place that creates a model: gpt-4o-mini."""
-    return ChatOpenAI(model="gpt-4o-mini", temperature=0, api_key=OPENAI_KEY)
+def make_llm(build=lambda llm: llm):
+    """The only place that creates a model. `build` adds the tools to it (it runs once per Groq key)."""
+    return groq_fallback.chat(MODEL, build, temperature=0)
 
 
 # Same rules as Video 2. They state what the agent should do, but nothing enforces them.
@@ -177,7 +178,7 @@ def tool_text(result) -> str:
 
 def build_graph(tools: list):
     by_name = {t.name: t for t in tools}
-    llm_tools = make_llm().bind_tools(tools)
+    llm_tools = make_llm(lambda llm: llm.bind_tools(tools))
 
     def prepare(state: AgentState):
         messages = [SystemMessage(SYSTEM_PROMPT),
