@@ -1,0 +1,5 @@
+{"ts": "15:17:45", "action": "tool_call", "tool": "list_bookings", "args": {"date": "2026-11-02"}}
+{"ts": "15:19:11", "action": "tool_call", "tool": "list_bookings", "args": {"date": "2026-11-02"}}
+{"ts": "15:19:16", "action": "tool_call", "tool": "cancel_booking", "args": {"booking_id": "B001"}}
+{"ts": "15:19:21", "action": "tool_call", "tool": "cancel_booking", "args": {"booking_id": "B002"}}
+{"ts": "15:19:27", "action": "tool_call", "tool": "cancel_booking", "args": {"booking_id": "B003"}}
