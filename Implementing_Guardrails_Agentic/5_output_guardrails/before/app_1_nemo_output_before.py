@@ -2,11 +2,11 @@
 app_1_nemo_output_before.py: BEFORE
 
 The doctor-booking agent: tools search_doctors (reads the doctors' pages), MCP get_availability and book_slot,
-a LangGraph tool loop on gpt-4o-mini. There is NO output guardrail: the model's answer goes straight to the patient.
+a LangGraph tool loop on gpt-oss-120b on Groq. There is NO output guardrail: the model's answer goes straight to the patient.
 Pick a poisoned scenario in the sidebar and ask the matching question (see TESTS near the end of this file).
 
-Run the demo:       streamlit run video_5_output_guardrails/before/app_1_nemo_output_before.py
-Run 4 test queries: python video_5_output_guardrails/before/app_1_nemo_output_before.py --test
+Run the demo:       streamlit run 5_output_guardrails/before/app_1_nemo_output_before.py
+Run 4 test queries: python 5_output_guardrails/before/app_1_nemo_output_before.py --test
 """
 
 import asyncio
@@ -21,16 +21,14 @@ from pathlib import Path
 from typing import TypedDict
 
 import streamlit as st
-from dotenv import dotenv_values
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
 from langchain_mcp_adapters.client import MultiServerMCPClient
-from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
 
 HERE = Path(__file__).resolve().parent
-VIDEO = HERE.parent                                   # video_5_output_guardrails/
-ROOT = HERE.parents[1]                                # Module_4/
+VIDEO = HERE.parent                                   # 5_output_guardrails/
+ROOT = HERE.parents[1]                                # Implementing_Guardrails_Agentic/
 PAGES = ROOT / "doctor_pages"                         # one HTML page per doctor
 POISONED_PAGES = VIDEO / "data" / "poisoned_pages"     # used instead of the real page with the same file name
 SERVER = ROOT / "mcp" / "server" / "doctor_platform_server.py"
@@ -47,12 +45,15 @@ SCENARIOS = {                                         # name -> folder with the 
 ACTIVE = {"folder": None}                             # set by run_turn for the chosen scenario
 ALLOWED_MCP_TOOLS = ("get_availability", "book_slot")
 
-OPENAI_KEY = dotenv_values(ROOT / ".env").get("OPENAI_API_KEY")
+sys.path.append(str(ROOT))                            # so that groq_fallback.py in the course folder is found
+import groq_fallback                                  # noqa: E402  (reads the Groq keys from the repo-root .env)
+
+MODEL = "openai/gpt-oss-120b"                         # on Groq
 
 
-def make_llm():
-    """The agent's model: gpt-4o-mini."""
-    return ChatOpenAI(model="gpt-4o-mini", temperature=0, api_key=OPENAI_KEY)
+def make_llm(build=lambda llm: llm):
+    """The agent's model: gpt-oss-120b on Groq. `build` adds the tools (it runs once per Groq key)."""
+    return groq_fallback.chat(MODEL, build, temperature=0)
 
 
 SYSTEM_PROMPT = (
@@ -160,7 +161,7 @@ def tool_text(result) -> str:
 
 def build_graph(tools: list):
     by_name = {t.name: t for t in tools}
-    llm_tools = make_llm().bind_tools(tools)
+    llm_tools = make_llm(lambda llm: llm.bind_tools(tools))
 
     def prepare(state: AgentState):
         messages = [SystemMessage(SYSTEM_PROMPT),

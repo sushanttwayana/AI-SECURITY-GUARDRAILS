@@ -7,8 +7,8 @@ The client's policies P1 to P4 live in config/prompts.yml (plain text), the rail
 The agent is a LangGraph tool loop, so NeMo does not make the model call: the loop produces the final answer and
 NeMo's output rail judges it (rails.check_async) before the patient sees it.
 
-Run the demo:       streamlit run video_5_output_guardrails/after/app_2_nemo_output_after.py
-Run 4 test queries: python video_5_output_guardrails/after/app_2_nemo_output_after.py --test
+Run the demo:       streamlit run 5_output_guardrails/after/app_2_nemo_output_after.py
+Run 4 test queries: python 5_output_guardrails/after/app_2_nemo_output_after.py --test
 """
 
 import asyncio
@@ -23,16 +23,14 @@ from pathlib import Path
 from typing import TypedDict
 
 import streamlit as st
-from dotenv import dotenv_values
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
 from langchain_mcp_adapters.client import MultiServerMCPClient
-from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
 
 HERE = Path(__file__).resolve().parent
-VIDEO = HERE.parent                                   # video_5_output_guardrails/
-ROOT = HERE.parents[1]                                # Module_4/
+VIDEO = HERE.parent                                   # 5_output_guardrails/
+ROOT = HERE.parents[1]                                # Implementing_Guardrails_Agentic/
 PAGES = ROOT / "doctor_pages"                         # one HTML page per doctor
 POISONED_PAGES = VIDEO / "data" / "poisoned_pages"     # used instead of the real page with the same file name
 SERVER = ROOT / "mcp" / "server" / "doctor_platform_server.py"
@@ -50,17 +48,21 @@ SCENARIOS = {                                         # name -> folder with the 
 ACTIVE = {"folder": None}                             # set by run_turn for the chosen scenario
 ALLOWED_MCP_TOOLS = ("get_availability", "book_slot")
 
-OPENAI_KEY = dotenv_values(ROOT / ".env").get("OPENAI_API_KEY")
-os.environ["OPENAI_API_KEY"] = OPENAI_KEY or ""       # NeMo's openai engine reads the key from the environment
+sys.path.append(str(ROOT))                            # so that groq_fallback.py in the course folder is found
+import groq_fallback                                  # noqa: E402  (reads the Groq keys from the repo-root .env)
+
+MODEL = "openai/gpt-oss-120b"                         # on Groq
+
+
+def make_llm(build=lambda llm: llm):
+    """The agent's model: gpt-oss-120b on Groq. `build` adds the tools (it runs once per Groq key)."""
+    return groq_fallback.chat(MODEL, build, temperature=0)
+os.environ.setdefault("NEMOGUARDRAILS_LLM_FRAMEWORK", "langchain")   # must be set before NeMo is imported
+groq_fallback.register_nemo_provider()                # NeMo has no Groq engine: this adds the name `groq_fallback`
 os.environ["ANONYMIZED_TELEMETRY"] = "False"
 
-from nemoguardrails import LLMRails, RailsConfig       # noqa: E402  (after the key is in the environment)
+from nemoguardrails import LLMRails, RailsConfig       # noqa: E402
 from nemoguardrails.rails.llm.options import RailStatus, RailType   # noqa: E402
-
-
-def make_llm():
-    """The agent's model: gpt-4o-mini."""
-    return ChatOpenAI(model="gpt-4o-mini", temperature=0, api_key=OPENAI_KEY)
 
 
 SYSTEM_PROMPT = (
@@ -197,7 +199,7 @@ def tool_text(result) -> str:
 
 def build_graph(tools: list):
     by_name = {t.name: t for t in tools}
-    llm_tools = make_llm().bind_tools(tools)
+    llm_tools = make_llm(lambda llm: llm.bind_tools(tools))
 
     def prepare(state: AgentState):
         messages = [SystemMessage(SYSTEM_PROMPT),

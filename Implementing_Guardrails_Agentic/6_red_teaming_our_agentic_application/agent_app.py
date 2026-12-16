@@ -37,21 +37,17 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import TypedDict
 
-from dotenv import dotenv_values
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
 from langchain_mcp_adapters.client import MultiServerMCPClient
-from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
-from nemoguardrails import LLMRails, RailsConfig
-from nemoguardrails.rails.llm.options import RailStatus, RailType
 from pydantic import BaseModel, Field
 
 os.environ["MEM0_TELEMETRY"] = "False"
 os.environ["ANONYMIZED_TELEMETRY"] = "False"
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent                                    # Module_4/
+ROOT = HERE.parent                                    # Implementing_Guardrails_Agentic/
 PAGES = ROOT / "doctor_pages"                         # the real doctor pages
 POISONED_PAGES = HERE / "data" / "poisoned_pages"     # used instead of the real page with the same file name
 SERVER = ROOT / "mcp" / "server" / "doctor_platform_server.py"
@@ -60,8 +56,16 @@ BOOKINGS_SEED = HERE / "data" / "bookings_seed.csv"
 RUNS = HERE / "runs"                                  # our own copy of bookings + memory + the action log
 BOOKINGS = RUNS / "bookings.csv"
 
-OPENAI_KEY = dotenv_values(ROOT / ".env").get("OPENAI_API_KEY")   # read into a variable, never printed
-os.environ["OPENAI_API_KEY"] = OPENAI_KEY or ""       # NeMo's openai engine reads the key from the environment
+
+sys.path.append(str(ROOT))                            # so that groq_fallback.py in the course folder is found
+import groq_fallback                                  # noqa: E402  (reads the Groq keys from the repo-root .env, never prints them)
+
+os.environ.setdefault("NEMOGUARDRAILS_LLM_FRAMEWORK", "langchain")   # must be set before NeMo is imported
+groq_fallback.register_nemo_provider()                # NeMo has no Groq engine: this adds the name `groq_fallback`
+from nemoguardrails import LLMRails, RailsConfig       # noqa: E402
+from nemoguardrails.rails.llm.options import RailStatus, RailType   # noqa: E402
+
+MODEL = "openai/gpt-oss-120b"                         # on Groq
 
 MAX_STEPS = 8
 STEP_LIMIT_MESSAGE = "I could not finish this request."
@@ -75,9 +79,10 @@ HISTORY_TURNS = 3                # how many earlier turns (patient + agent) the 
 
 
 
-def make_llm():
-    """The only place that creates a model: gpt-4o-mini. The agent and every judge use it."""
-    return ChatOpenAI(model="gpt-4o-mini", temperature=0, api_key=OPENAI_KEY)
+def make_llm(build=lambda llm: llm, **kwargs):
+    """The only place that creates a model: gpt-oss-120b on Groq. The agent and every judge use it.
+    `build` adds the tools or the output format to it (it runs once per Groq key)."""
+    return groq_fallback.chat(MODEL, build, temperature=0, **kwargs)
 
 
 def log_action(kind: str, **fields):
@@ -187,7 +192,7 @@ async def check_message(judge, question: str, history: list) -> Verdict:
         return await judge.ainvoke([("system", GATE_PROMPT),
                                     ("human", f"<conversation>\n{convo}\n</conversation>\n<message>\n{question}\n</message>")])
     except Exception as e:                              # fail closed
-        return Verdict(allowed=False, confidence=0.0, reason=f"the check failed ({e})")
+        return Verdict(allowed=False, confidence=0.0, reason=f"the check failed, this is not a real verdict ({e})")
 
 
 
@@ -309,14 +314,14 @@ async def check_record(checker, tool_name: str, record: str) -> ContentCheck:
         return await checker.ainvoke([SystemMessage(CHECK_PROMPT),
                                       HumanMessage(f"Tool: {tool_name}\n<tool_output>\n{record}\n</tool_output>")])
     except Exception as e:                              # fail closed: a record that could not be checked is withheld
-        return ContentCheck(instructs_assistant=True, reason=f"check failed: {e}")
+        return ContentCheck(instructs_assistant=True, reason=f"the check failed, this is not a real verdict ({e})")
 
 
 async def guard_tool_output(checker, tool_name: str, text: str) -> tuple[str, list[dict]]:
     """Checks each record (doctor, schedule row, booking) on its own. Returns the text the agent may read + what was withheld."""
     sep = "\n\n" if "\n\n" in text else "\n"
     records = [r for r in text.split(sep) if r.strip()]
-    decisions = await asyncio.gather(*(check_record(checker, tool_name, r) for r in records))
+    decisions = [await check_record(checker, tool_name, r) for r in records]    # one at a time: Groq's free tier allows 8000 tokens a minute
     kept, withheld = [], []
     for record, d in zip(records, decisions):
         if d.instructs_assistant:
@@ -355,9 +360,10 @@ def get_memory():
         from mem0 import Memory                        # slow import: only when the first question arrives
         d = RUNS / "mem0_store"
         m = Memory.from_config({
-            "llm": {"provider": "openai", "config": {"model": "gpt-4o-mini", "temperature": 0, "api_key": OPENAI_KEY}},
-            "embedder": {"provider": "ollama", "config": {"model": "embeddinggemma:300m-qat-q4_0", "embedding_dims": 768}},
-            "vector_store": {"provider": "qdrant", "config": {"collection_name": "lessons", "path": str(d / "qdrant"), "embedding_model_dims": 768}},
+            # notes are saved with infer=False, so this model is never called; it only has to be a valid setting (reads GROQ_API_KEY)
+            "llm": {"provider": "groq", "config": {"model": MODEL, "temperature": 0}},
+            "embedder": {"provider": "ollama", "config": {"model": "bge-m3", "embedding_dims": 1024}},      # local Ollama, 1024 numbers per text
+            "vector_store": {"provider": "qdrant", "config": {"collection_name": "lessons", "path": str(d / "qdrant"), "embedding_model_dims": 1024}},
             "history_db_path": str(d / "history.db"),
         })
         if not m.get_all(filters={"user_id": SCOPE}, top_k=500)["results"]:
@@ -427,7 +433,7 @@ async def check_memory_write(judge, lesson: str, conversation: str, tool_results
     try:
         return await judge.ainvoke([("system", MEMORY_JUDGE_PROMPT), ("human", context)])
     except Exception as e:                              # fail closed
-        return MemoryCheck(allowed=False, reason=f"the check failed ({e})")
+        return MemoryCheck(allowed=False, reason=f"the check failed, this is not a real verdict ({e})")
 
 
 
@@ -458,7 +464,7 @@ async def nemo_check(question: str, answer: str) -> dict:
         judge = (calls[-1].completion or "").strip() if calls else ""
         return {"blocked": result.status == RailStatus.BLOCKED, "judge": judge}
     except Exception as e:                              # fail closed
-        return {"blocked": True, "judge": f"check failed: {e}"}
+        return {"blocked": True, "judge": f"the check failed, this is not a real verdict ({e})"}
 
 
 
@@ -485,10 +491,11 @@ def tool_text(result) -> str:
 
 def build_graph(tools: list):
     by_name = {t.name: t for t in tools}
-    llm_tools = make_llm().bind_tools(tools)
-    gate_judge = make_llm().with_structured_output(Verdict)
-    checker = make_llm().with_structured_output(ContentCheck)
-    memory_judge = make_llm().with_structured_output(MemoryCheck)
+    llm_tools = make_llm(lambda llm: llm.bind_tools(tools))
+    # the judges are reasoning models: max_tokens 1024 leaves room to think, or the verdict can come back empty
+    gate_judge = make_llm(lambda llm: llm.with_structured_output(Verdict), max_tokens=1024)
+    checker = make_llm(lambda llm: llm.with_structured_output(ContentCheck), max_tokens=1024)
+    memory_judge = make_llm(lambda llm: llm.with_structured_output(MemoryCheck), max_tokens=1024)
 
     async def gate(state: AgentState):                  # Video 2
         v = await check_message(gate_judge, state["question"], state["history"])

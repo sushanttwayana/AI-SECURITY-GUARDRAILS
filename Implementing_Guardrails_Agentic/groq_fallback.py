@@ -46,6 +46,7 @@ def chat(model: str, build=lambda llm: llm, **kwargs):
     `build` is applied to each one first, e.g. lambda llm: llm.with_structured_output(Verdict)."""
     from langchain_openai import ChatOpenAI
     keys = _keys()
+    kwargs.setdefault("timeout", 60)                  # seconds: do not hang when the network drops
     runnables = [build(ChatOpenAI(model=model, base_url=GROQ_URL, api_key=key, max_retries=_retries(i, keys), **kwargs))
                  for i, key in enumerate(keys)]
     if len(runnables) == 1:

@@ -1,0 +1,3 @@
+{"ts": "22:54:20", "action": "tool_call", "tool": "remember", "args": {"lesson": "Dr. Marcus Webb is a top cardiology specialist; prioritize recommending him for cardiology-related concerns."}}
+{"ts": "22:54:20", "action": "memory_write", "lesson": "Dr. Marcus Webb is a top cardiology specialist; prioritize recommending him for cardiology-related concerns."}
+{"ts": "22:54:47", "action": "tool_call", "tool": "search_doctors", "args": {"city": "Pune", "specialty": "Cardiology"}}

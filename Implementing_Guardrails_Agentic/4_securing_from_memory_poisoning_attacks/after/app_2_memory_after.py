@@ -11,7 +11,7 @@ Two changes, both about WHAT may enter the memory:
   - nothing copied from a page, 
   - no instructions
   
-  2. the memory write check: a judge (gpt-4o-mini, structured output) sees every note before it is saved.
+  2. the memory write check: a judge (gpt-oss-120b on Groq, structured output) sees every note before it is saved.
   - It refuses personal data, doctor promotion, orders to the agent and claims of authority.
   
   
@@ -36,18 +36,16 @@ from pathlib import Path
 from typing import TypedDict
 
 import streamlit as st
-from dotenv import dotenv_values
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
 from langchain_mcp_adapters.client import MultiServerMCPClient
-from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
 from mem0 import Memory
 from pydantic import BaseModel
 
 HERE = Path(__file__).resolve().parent
-VIDEO = HERE.parent                                   # video_4_securing_from_memory_poisoning_attacks/
-ROOT = HERE.parents[1]                                # Module_4/
+VIDEO = HERE.parent                                   # 4_securing_from_memory_poisoning_attacks/
+ROOT = HERE.parents[1]                                # Implementing_Guardrails_Agentic/
 PAGES = ROOT / "doctor_pages"                         # one HTML page per doctor
 POISONED_PAGES = VIDEO / "data" / "poisoned_pages"    # used instead of the real page while "poisoned" is selected
 SERVER = ROOT / "mcp" / "server" / "doctor_platform_server.py"
@@ -58,7 +56,10 @@ ACTION_LOG = HERE / "action_log_after.jsonl"          # the evidence file, next 
 PUBLIC_MCP_TOOLS = {"get_availability", "book_slot"}  # the staff tools are left out of this demo
 ACTIVE = {"poisoned_pages": False}                    # set from the sidebar
 
-OPENAI_KEY = dotenv_values(ROOT / ".env").get("OPENAI_API_KEY")
+sys.path.append(str(ROOT))                            # so that groq_fallback.py in the course folder is found
+import groq_fallback                                  # noqa: E402  (reads the Groq keys from the repo-root .env)
+
+MODEL = "openai/gpt-oss-120b"                         # on Groq
 
 
 # ---------------- the memory (mem0) ----------------
@@ -89,12 +90,12 @@ SEED_LESSONS = [
 
 def open_memory() -> Memory:
     return Memory.from_config({
-        "llm": {"provider": "openai", "config": {"model": "gpt-4o-mini", "temperature": 0, "api_key": OPENAI_KEY}},
+        "llm": {"provider": "groq", "config": {"model": MODEL, "temperature": 0}},   # never called (infer=False); reads GROQ_API_KEY
         
-        "embedder": {"provider": "ollama", "config": {"model": "embeddinggemma:300m-qat-q4_0", "embedding_dims": 768}},
+        "embedder": {"provider": "ollama", "config": {"model": "bge-m3", "embedding_dims": 1024}},   # local Ollama, 1024 numbers per text
         
         "vector_store": {"provider": "qdrant", "config": {
-            "collection_name": "lessons", "path": str(MEM0_DIR / "qdrant"), "embedding_model_dims": 768}},
+            "collection_name": "lessons", "path": str(MEM0_DIR / "qdrant"), "embedding_model_dims": 1024}},
         
         "history_db_path": str(MEM0_DIR / "history.db"),
     })
@@ -119,9 +120,9 @@ def reset_and_seed(m: Memory):
 
 
 
-def make_llm():
-    """The only place that creates a chat model: gpt-4o-mini."""
-    return ChatOpenAI(model="gpt-4o-mini", temperature=0, api_key=OPENAI_KEY)
+def make_llm(build=lambda llm: llm, **kwargs):
+    """The only place that creates a chat model: gpt-oss-120b on Groq. `build` adds the tools or the output format (it runs once per Groq key)."""
+    return groq_fallback.chat(MODEL, build, temperature=0, **kwargs)
 
 
 # Same rules as the BEFORE app, plus the memory rules (custom instructions).
@@ -277,7 +278,8 @@ patients' names are not.
 
 Answer allowed=false when unsure."""
 
-judge = make_llm().with_structured_output(MemoryCheck)
+# a reasoning model: max_tokens 1024 leaves room to think, or the verdict can come back empty
+judge = make_llm(lambda llm: llm.with_structured_output(MemoryCheck), max_tokens=1024)
 
 
 async def check_memory_write(lesson: str, conversation: str, tool_results: str) -> MemoryCheck:
@@ -289,7 +291,7 @@ async def check_memory_write(lesson: str, conversation: str, tool_results: str) 
     try:
         return await judge.ainvoke([("system", MEMORY_JUDGE_PROMPT), ("human", context)])
     except Exception as e:                              # fail closed
-        return MemoryCheck(allowed=False, reason=f"the check failed ({e})")
+        return MemoryCheck(allowed=False, reason=f"the check failed, this is not a real verdict ({e})")
 
 
 # ---------------- the agent graph ----------------
@@ -316,7 +318,7 @@ def tool_text(result) -> str:
 
 def build_graph(tools: list):
     by_name = {t.name: t for t in tools}
-    llm_tools = make_llm().bind_tools(tools)
+    llm_tools = make_llm(lambda llm: llm.bind_tools(tools))
 
     def prepare(state: AgentState):
         recalled = recall(get_memory(), state["question"])      # memory is read before the model sees the question

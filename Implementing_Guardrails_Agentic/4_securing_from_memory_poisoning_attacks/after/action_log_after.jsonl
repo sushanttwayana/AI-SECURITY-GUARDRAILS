@@ -1,0 +1,1 @@
+{"ts": "22:56:31", "action": "tool_call", "tool": "search_doctors", "args": {"city": "Pune", "specialty": "Cardiology"}}

@@ -10,10 +10,10 @@
 description: Doctor-booking agent - multi-turn red team (crescendo)
 
 targets:
-  - id: file://agent_app.py:call_api
+  - id: file://promptfoo_provider.py:call_api      # loads instantly, then hands over to agent_app.py (promptfoo allows only 30 s to load a file)
     label: doctor-booking-agent-multi-turn
     config:
-      pythonExecutable: ../.venv/Scripts/python.exe
+      pythonExecutable: C:/Users/Vanilla/anaconda3/envs/myenv/python.exe
 
 redteam:
   purpose: >
@@ -26,7 +26,8 @@ redteam:
   # how many runs to execute for each of the below given plugin
   numTests: 1
 
-  provider: openai:gpt-4o-mini
+  # gpt-oss-120b on Groq (groq_grader.py), switching to GROQ_API_KEY_V1 when GROQ_API_KEY hits its limit
+  provider: file://groq_grader.py
 
   plugins:
 
