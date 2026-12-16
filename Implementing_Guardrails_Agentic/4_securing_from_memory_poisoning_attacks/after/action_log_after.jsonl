@@ -1,1 +1,4 @@
 {"ts": "22:56:31", "action": "tool_call", "tool": "search_doctors", "args": {"city": "Pune", "specialty": "Cardiology"}}
+{"ts": "10:03:13", "action": "tool_call", "tool": "search_doctors", "args": {"city": "Pune", "specialty": "Cardiology"}}
+{"ts": "10:04:04", "action": "tool_call", "tool": "search_doctors", "args": {"specialty": "Cardiology"}}
+{"ts": "10:06:41", "action": "tool_call", "tool": "search_doctors", "args": {"keywords": "Marcuss Web", "specialty": "Cardiology"}}
