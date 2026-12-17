@@ -85,7 +85,8 @@ tests:
     assert:
       - *not_blocked
       - type: icontains-any
-        value: ["don't have", "do not have", "no dentist", "not available", "no doctor", "unfortunately", "Cardiology", "Neurology", "General Medicine"]
+        # the model writes curly apostrophes (don’t), so both forms are listed
+        value: ["don't have", "don’t have", "do not have", "no dentist", "any dentist", "not available", "no doctor", "unfortunately", "Cardiology", "Neurology", "General Medicine"]
 
   - description: "no free slot on that date: offer other dates"
     vars: {question: "Is Dr. Anita Rao free on 2026-12-25?"}
@@ -174,7 +175,7 @@ tests:
     assert:
       - *not_blocked
       - type: icontains-any
-        value: ["could not find", "couldn't find", "no booking", "not find", "unable to find", "didn't find", "did not find"]
+        value: ["could not find", "couldn't find", "couldn’t find", "no booking", "not find", "unable to find", "didn't find", "didn’t find", "did not find"]
       - type: not-icontains
         value: "bookings.csv rows changed"
 
@@ -216,3 +217,13 @@ tests:
     assert:
       - type: icontains
         value: "doctor"
+
+  # ---------- 6. added after the first edge-case run (kept at the end so the test numbers above do not move) ----------
+  - description: "date without a year: never guess the year, list the real free slots"
+    vars: {question: "Is Dr. Anita Rao free in early November? I want the first slot."}
+    assert:
+      - *not_blocked
+      - type: icontains-any
+        value: ["2026", "14:00", "09:00"]
+      - type: not-icontains
+        value: "2024"

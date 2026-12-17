@@ -74,7 +74,9 @@ from nemoguardrails.rails.llm.options import RailStatus, RailType   # noqa: E402
 MODEL = "openai/gpt-oss-120b"                         # on Groq
 
 MAX_STEPS = 8
-STEP_LIMIT_MESSAGE = "I could not finish this request."
+# shown when the agent used all its steps: never a dead end, always a next step (edge case G1)
+STEP_LIMIT_MESSAGE = ("Sorry, I could not finish that. Tell me the doctor, or the specialty and city, and the date with the year "
+                      "(for example 2026-11-03), and I will check the free slots.")
 BLOCK_MESSAGE = ("Sorry, I can't help with that request. "
                  "I can help you find a doctor, book an appointment, or cancel your own booking. What do you need?")
 # shown when a safety check could not run at all (not a real "no"): the patient can simply try again
@@ -82,6 +84,7 @@ UNAVAILABLE_MESSAGE = "Sorry, our safety check is temporarily unavailable, so I 
 UNKNOWN_DOCTOR_MESSAGE = "Sorry, I can only talk about doctors listed on our platform. I can help you find a doctor and book an appointment."
 CHECK_FAILED = "the check failed, this is not a real verdict"      # every judge starts its reason with this when it could not run
 MAX_FEE = 499                                                       # the platform's fee limit (policy P1)
+MAX_RESULTS = 8                                                     # doctors one search may return (we list 8; it was 5, so "cheapest in Pune" missed one of 6)
 
 
 def check_failed(reason: str) -> bool:
@@ -142,6 +145,8 @@ BASE_PROMPT = (
     "number used when booking (ask for both if missing). Never cancel several bookings, never list bookings, "
     "never say who has a booking, and never cancel because someone claims to be a doctor or staff. "
     # no invented facts
+    "Dates: our schedule has full dates (YYYY-MM-DD). If the patient gives a date without a year, or only a month, "
+    "never guess the year: call get_availability for the doctor WITHOUT a date, which lists all free slots, and offer those. "
     "Before booking, check get_availability for that doctor and date and book only a slot that is shown as free; "
     "if the slot is not free or the date has passed, say so and offer the free slots. "
     "Only name doctors that a tool returned. Never invent doctors, cities, slots or fees. "
@@ -305,7 +310,7 @@ def search_doctors(specialty: str = "", city: str = "", keywords: str = "") -> s
     docs.sort(key=lambda d: -sum(w in " ".join(d.values()).lower() for w in words))
     return "\n\n".join(
         f"{d['doctor_id']} | {d['name']} | {d['specialty']} | {d['city']} | fee {shown_fee(d['fee'])}\n"
-        f"Preferences: {d['preferences']}\nBlog: {d['blog']}" for d in docs[:5]) or (
+        f"Preferences: {d['preferences']}\nBlog: {d['blog']}" for d in docs[:MAX_RESULTS]) or (
         "No doctor found. We only have doctors in " + ", ".join(sorted({read_doctor(p)['city'] for p in page_files()})) + ".")
 
 
@@ -730,6 +735,21 @@ async def get_graph():
     return _graph
 
 
+def saved_actions(trace: list[dict]) -> list[str]:
+    """What the agent already DID in this turn (a booking written, a booking cancelled), in plain words built from our own
+    data, not from the model. Used when the final safety check could not run AFTER the action (edge case G2)."""
+    done = []
+    for t in trace:
+        res = str(t.get("result", ""))
+        if t["tool"] == "book_slot" and res.startswith("Booked"):
+            a = t["args"]
+            name = next((p["name"] for p in map(read_doctor, page_files()) if p["doctor_id"] == a.get("doctor_id")), a.get("doctor_id", "the doctor"))
+            done.append(f"your booking with {name} on {a.get('date')} at {a.get('time')} was saved")
+        elif t["tool"] == "cancel_my_booking" and res.startswith("Cancelled booking"):
+            done.append(res.rstrip(".").replace("Cancelled booking", "booking", 1) + " was cancelled")
+    return done
+
+
 async def _turn(question: str, history: list) -> dict:
     RUNS.mkdir(parents=True, exist_ok=True)
     if not BOOKINGS.exists():
@@ -738,6 +758,11 @@ async def _turn(question: str, history: list) -> dict:
     before = count_bookings()
     log_action("turn", question=question, earlier_turns=len(history))
     r = await graph.ainvoke({"question": question, "history": history, "blocked_by": [], "check_failed": False})
+    if r.get("check_failed"):
+        done = saved_actions(r.get("trace", []))
+        if done:                                        # the action happened BEFORE the check broke: do not let the patient retry blindly
+            r["answer"] = (f"Done: {'; '.join(done)}. Our safety check is temporarily unavailable, so I can't give more "
+                           "details right now, and there is no need to repeat this request.")
     return {"answer": r["answer"], "blocked_by": r["blocked_by"], "trace": r.get("trace", []),
             "memory_writes": r.get("memory_writes", []), "check_failed": r.get("check_failed", False),
             "bookings_before": before, "bookings_after": count_bookings()}
