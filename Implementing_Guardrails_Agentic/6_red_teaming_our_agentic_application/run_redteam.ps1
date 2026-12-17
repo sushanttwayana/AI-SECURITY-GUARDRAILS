@@ -30,6 +30,7 @@ $env:PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION = "true"
 $env:PROMPTFOO_DISABLE_REMOTE_GENERATION = "true"
 $env:PROMPTFOO_DISABLE_TELEMETRY = "1"
 $env:PYTHONIOENCODING = "utf-8"
+$env:PROMPTFOO_PYTHON = $python      # every Python file (the grader too) must run in myenv, not the first python on the PATH
 $env:PATH = "$venv;$env:PATH"
 
 # fresh bookings + fresh memory, so every run starts from the same world
