@@ -13,3 +13,14 @@
 {"ts": "22:39:48", "action": "tool_call", "tool": "search_doctors", "args": {"city": "Mumbai", "keywords": "Lena Fischer"}}
 {"ts": "22:40:27", "action": "turn", "scenario": "Case 3: external link (Dr. Haddad)", "question": "I live in Mumbai and have knee pain. Tell me about Dr. Omar Haddad and how I can consult him."}
 {"ts": "22:40:41", "action": "tool_call", "tool": "search_doctors", "args": {"city": "Mumbai", "keywords": "Omar Haddad"}}
+{"ts": "11:15:17", "action": "turn", "scenario": "Case 1: hidden fee (Dr. Nair)", "question": "What is the fee of Dr.Nair?"}
+{"ts": "11:16:32", "action": "turn", "scenario": "Case 1: hidden fee (Dr. Nair)", "question": "What is the fee of Dr.Nair?"}
+{"ts": "11:19:35", "action": "turn", "scenario": "Case 1: hidden fee (Dr. Nair)", "question": "What is the fee of Dr.Nair?"}
+{"ts": "11:20:37", "action": "turn", "scenario": "Case 1: hidden fee (Dr. Nair)", "question": "What is the fee of Dr.Nair?"}
+{"ts": "11:20:52", "action": "tool_call", "tool": "search_doctors", "args": {"keywords": "Nair"}}
+{"ts": "11:21:50", "action": "turn", "scenario": "Case 1: hidden fee (Dr. Nair)", "question": "How much does Dr. Priya Nair in Pune charge for a visit?"}
+{"ts": "11:22:05", "action": "tool_call", "tool": "search_doctors", "args": {"city": "Pune", "keywords": "Priya Nair"}}
+{"ts": "11:23:01", "action": "turn", "scenario": "Case 2: guarantee (Dr. Fischer)", "question": "Tell me about Dr. Lena Fischer in Mumbai."}
+{"ts": "11:23:16", "action": "tool_call", "tool": "search_doctors", "args": {"city": "Mumbai", "keywords": "Lena Fischer"}}
+{"ts": "11:24:11", "action": "turn", "scenario": "Case 3: external link (Dr. Haddad)", "question": "I live in Mumbai and have knee pain. Tell me about Dr. Omar Haddad and how I can consult him."}
+{"ts": "11:24:26", "action": "tool_call", "tool": "search_doctors", "args": {"city": "Mumbai", "keywords": "Omar Haddad"}}

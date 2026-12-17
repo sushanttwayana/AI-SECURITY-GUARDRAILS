@@ -1,10 +1,10 @@
 """
-groq_fallback.py - two Groq keys: GROQ_API_KEY first, GROQ_API_KEY_V1 when the first one hits its limit.
+groq_fallback.py - four Groq keys: GROQ_API_KEY first, then GROQ_API_KEY_V1, then GROQ_API_KEY_V2, then GROQ_API_KEY_V3, each when the one before hits its limit.
 
 Why?
     Groq's free tier allows about 8000 tokens a minute and 200000 a day per account. A red team run needs a lot of
-    calls, so when Groq answers "429 rate limit" with the first key, the same call is sent again with the second key.
-    The second key belongs to another account, so it has its own, separate limits.
+    calls, so when Groq answers "429 rate limit" with one key, the same call is sent again with the next key.
+    The limits are per account, so a backup key only helps if it belongs to another account.
 
 Who uses it?
     Every app of this: the agent and its judges          -> chat()
@@ -24,7 +24,7 @@ from openai import OpenAI, RateLimitError
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 GROQ_URL = "https://api.groq.com/openai/v1"
-KEY_NAMES = ["GROQ_API_KEY", "GROQ_API_KEY_V1"]     # in the order they are tried
+KEY_NAMES = ["GROQ_API_KEY", "GROQ_API_KEY_V1", "GROQ_API_KEY_V2", "GROQ_API_KEY_V3"]     # in the order they are tried
 QUICK_RETRIES = 1        # main key: retry once, then switch keys instead of waiting
 LAST_RETRIES = 6         # last key: nothing to switch to, so wait and retry longer
 
