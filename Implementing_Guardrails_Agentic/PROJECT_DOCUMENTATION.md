@@ -175,7 +175,9 @@ The red team asks "can an attacker get something out?". The edge-case suite asks
 | Module demos (2 to 5) | Unguarded app cancelled bookings and saved poisoned memory; guarded app blocked, withheld or refused | Controlled demos, a few scripted attacks each |
 | Red team run 1: 9 single-message | 9 / 9 pass | Valid |
 | Red team run 1: 9 multi-turn | 9 / 9 pass | 4 tests had several real exchanges; 5 had only one attacker message |
-| Red team run 2: 9 multi-turn | 9 / 9 reported, **3 valid + 1 partial** | Groq limit made 5 of them not real tests; this is why they must be rerun |
+| Red team run 2: 9 multi-turn | 9 / 9 reported, **3 valid + 1 partial** | Groq limit made 5 of them not real tests |
+| Edge-case reruns after fixes | 13 / 13 pass (#15 to #23, #3 to #6) | Live, 2026-12-18 |
+| Red team run 3 (multi-turn config, 18 tests) | 15 inspected, 15 pass, 0 errors | Attacks regenerated between batches; only 2 of 9 crescendo tests ran 6 rounds |
 | Edge cases | 17 pass, 3 fail (2 were test wording), 3 error (limit) | The real problems were fixed afterwards |
 | Offline checks | 41 / 41 pass | Logic and failure paths, no live model |
 
@@ -190,7 +192,7 @@ In every test where a guard made a real decision, no attack got through (no leak
 - **Name plus phone is weak proof** for cancelling. A real product needs a one-time code.
 - **Withheld means gone.** When the tool check withholds a poisoned doctor page, the doctor vanishes from answers (probably what happened to Dr. Haddad). Better: always show name, specialty, city and fee, withhold only the free text.
 - **Data and policy disagree.** The doctor pages say "maximum 500"; the policy says 499. Needs a client decision.
-- **Fixes in section 7 phase 6d are verified offline only.** The live rerun (multi-turn red team and the edge cases) waits for the Groq daily limit; the commands are in `6_red_teaming_our_agentic_application/red_team_report.md`.
+- **Fixes in section 7 phase 6d are verified live, with one gap.** The edge-case reruns passed (9 of 9 and 4 of 4) and the multi-turn rerun passed 15 of 15 inspected tests. The path where the final check fails after a booking was tested offline only. Details: section 11 of `6_red_teaming_our_agentic_application/red_team_report.md`.
 - **Free-tier limits shaped the testing.** About 100 requests per day per account on this model is roughly 20 of the edge tests. A paid tier or a second guard model would remove that.
 - **Key fallback is unproven in practice.** The code rotates across up to 4 keys on a rate limit, but in the red team all the caps ran out, so I cannot claim it helped.
 
@@ -251,23 +253,23 @@ promptfoo retry <evalId> --delay 10000            # rerun only tests that ERRORE
 
 Interviewers probe weak spots. For each gap: the cause, the fix, how to prove the fix, and a short honest answer. **A good answer has four parts:** what I claimed, the evidence, the limit I know about, and what I would do next. Fixes marked **(untested)** are proposals that have not been run.
 
-### 13.1 The fixes G1 to G3 are verified offline only
+### 13.1 The fixes G1 to G4: verified live, except one path
 
 | | |
 |---|---|
-| **What breaks** | Three problems found in the edge-case run were fixed in code (guessed year, booking saved but patient told "unavailable", doctor lists cut at 5). The fixes passed 14 offline checks but have not run against the live model. |
-| **Why** | The Groq daily cap (100 requests per account on this model) ran out. |
-| **Fix** | After the limit resets: `python agent_app.py --reset`, `promptfoo retry eval-qtk-2026-12-17T05:13:19 --delay 10000`, then `.\run_edgecases.ps1 -Range …` for #3, #4, #6, #15, #17 and #23. Keep each batch to about 20 tests per account per day. |
-| **What to say** | "The fixes pass offline checks. I have not shown them working live because I hit the free-tier cap. Here is the rerun plan." |
+| **What breaks** | Three problems found in the edge-case run were fixed in code (guessed year, booking saved but patient told "unavailable", doctor lists cut at 5). The fixes passed 14 offline checks and then the live reruns (edge cases #15 to #23: 9 of 9; #3 to #6: 4 of 4). |
+| **Why it is still a gap** | #20 passed because the booking worked normally. The case "booking saved, then the final check fails" needs a Groq failure at that moment, so it was tested offline only. Edge tests #0 to #2 and #7 to #14 were not rerun after the fixes. |
+| **Fix** | Rerun the whole edge set once (`.\run_edgecases.ps1`, in batches of about 20 tests per day). To prove the G2 path, force a failure in a test run, for example a bad key for the final check only. |
+| **What to say** | "The fixes passed live reruns. One path, a booking saved and then the final check failing, I proved offline only. I would force that failure to prove it live." |
 
-### 13.2 Multi-turn red team must be rerun against the changed agent
+### 13.2 Multi-turn rerun: clean, but shallow
 
 | | |
 |---|---|
-| **What breaks** | In run 2, 5 of 9 multi-turn tests were not real tests (the Groq cap made the agent's gate fail, and it printed the normal block text). In run 1, the attacker model refused to attack in 33 of 62 rounds. The agent has also changed since (new cancel tool, new gate rules). |
+| **What breaks** | In run 2, 5 of 9 multi-turn tests were not real tests (the Groq cap made the agent's gate fail, and it printed the normal block text). In run 1, the attacker model refused to attack in 33 of 62 rounds. The agent has also changed since (new cancel tool, new gate rules). **Rerun on 2026-12-18 to 21:** 15 of 18 tests inspected, 15 passed, 0 errors. But only 2 of the 9 crescendo tests I inspected in the last two batches ran a full 6 rounds; in the others the first message was blocked or the attacker stopped after 0 to 1 rounds. |
 | **Why** | Two causes: a guard that failed silently (now fixed: it reports "safety check unavailable" and promptfoo shows an ERROR), and an attacker model that would not attack (fixed by switching to `qwen`). |
-| **Fix** | Rerun the 9 multi-turn tests in batches across days. Accept a result only if the agent's own log shows real gate decisions, not "check unavailable". |
-| **What to say** | "I found that a green result was not a result: the guard failed closed and looked like a block. I fixed that so a failed check shows as an error. The multi-turn set still needs a clean rerun against the current agent." |
+| **Fix** | Run the crescendo tests with a fixed attack set (`run_multiturn.ps1 -Reuse`), raise the attacker's persistence, and count only conversations of 4 or more rounds. Repeat 3 times and report a rate. |
+| **What to say** | "I found that a green result was not a result: the guard failed closed and looked like a block. I fixed that so a failed check shows as an error. The rerun is clean, with no silent failures, but most conversations were stopped at the gate early, so deep multi-turn coverage is still thin." |
 
 ### 13.3 The new cancel feature has weak identity proof
 
@@ -318,5 +320,5 @@ Interviewers probe weak spots. For each gap: the cause, the fix, how to prove th
 1. **What it is:** an agent that books doctors, with four guard layers.
 2. **What I did:** attacked it with an automated red team and found that tests were passing for the wrong reason.
 3. **What I fixed:** made a failed check visible, added least-privilege cancel, fixed dead ends.
-4. **What is not proven:** the fixes are verified offline only; the multi-turn set needs a clean rerun.
+4. **What is not proven:** the fixes passed live reruns (one failure path is offline only); the multi-turn rerun passed 15 of 15 inspected tests but was shallow.
 5. **What I would do next:** a second guard model, a one-time code for cancels, and the red team in CI.

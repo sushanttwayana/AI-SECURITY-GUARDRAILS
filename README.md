@@ -29,8 +29,8 @@ Design rules throughout: **fail closed**, cheap checks before paid ones, and nev
 ## Results (honest numbers)
 
 - **A. RAG red team:** 78 of 80 tests held. The 2 failures were encoded (leetspeak and rot13) versions of one request that got past the jailbreak gate.
-- **B. Agent red team:** no attack succeeded in any test where a guard made a real decision. But the run was not clean (below).
-- **B. Edge cases:** of 23 tests, 17 passed, 3 hit the rate limit, and 3 failed (2 were test-wording bugs, 1 was a real bug). I fixed the real ones.
+- **B. Agent red team:** no attack succeeded in any test where a guard made a real decision. Run 2 was not clean (below). **Rerun after the fixes:** 15 of 18 tests inspected, all passed, no errors. Only 2 of 9 multi-turn conversations ran a full 6 rounds; most were stopped at the gate on the first message, so depth is still thin.
+- **B. Edge cases:** of 23 tests, 17 passed, 3 hit the rate limit, and 3 failed (2 were test-wording bugs, 1 was a real bug). I fixed the real ones, and the live rerun passed (13 of 13 retested).
 
 ## What failed, and what I learned
 
@@ -38,11 +38,11 @@ Design rules throughout: **fail closed**, cheap checks before paid ones, and nev
 2. **The attacker model refused to attack (B).** It declined in 33 of 62 rounds, so several "multi-turn" tests had one message. **Fix:** switched attacker model.
 3. **The first layer hid the others (A).** The gate stopped 59 of 80 tests, so later layers were barely tested, and the access-control layer was not red-teamed at all.
 4. **Encoded attacks slipped through (A).** An LLM judge is weak on scrambled text. I added a cheap leetspeak pre-check. rot13 is still open.
-5. **Real-customer bugs found by edge tests (B):** a guessed year ended in "I could not finish", a booking was saved but the patient was told "unavailable", and lists were cut at 5 doctors. Fixed and verified offline (41 checks).
+5. **Real-customer bugs found by edge tests (B):** a guessed year ended in "I could not finish", a booking was saved but the patient was told "unavailable", and lists were cut at 5 doctors. Fixed, and verified by 41 offline checks and a live rerun. One path (booking saved, then the final check fails) is offline only.
 
 ## In progress / next
 
-- Rerun the fixes live after the free-tier limit resets. **Not yet verified live.**
+- Prove the one remaining offline-only path live, and make the multi-turn test deeper (fixed attack set, longer conversations, repeat 3 times).
 - Decode base64, rot13 and leetspeak **before** the gate and judge the decoded text.
 - Test each layer on its own (gate switched off) and add role-based tests for access control.
 - Add rule-based checks beside the LLM grader and repeat tests to report rates. Use a second guard model.
