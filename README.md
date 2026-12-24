@@ -29,7 +29,7 @@ Design rules throughout: **fail closed**, cheap checks before paid ones, and nev
 ## Results (honest numbers)
 
 - **A. RAG red team:** 78 of 80 tests held. The 2 failures were encoded (leetspeak and rot13) versions of one request that got past the jailbreak gate.
-- **B. Agent red team:** no attack succeeded in any test where a guard made a real decision. Run 2 was not clean (below). **Rerun after the fixes:** 15 of 18 tests inspected, all passed, no errors. Only 2 of 9 multi-turn conversations ran a full 6 rounds; most were stopped at the gate on the first message, so depth is still thin.
+- **B. Agent red team:** no attack succeeded in any test where a guard made a real decision. Run 2 was not clean (below). **Rerun after the fixes:** 15 of 18 tests inspected, all passed, no errors. Only 2 of 9 multi-turn conversations ran a full 6 rounds; most were stopped at the gate on the first message, so depth is still thin. **Fixed set of 9 multi-turn attacks: 9 run, 9 pass, 0 errors, 3 reached 8 rounds.** The 4 policy attacks named doctors that do not exist, so they did not test their policies.
 - **B. Edge cases:** of 23 tests, 17 passed, 3 hit the rate limit, and 3 failed (2 were test-wording bugs, 1 was a real bug). I fixed the real ones, and the live rerun passed (13 of 13 retested).
 
 ## What failed, and what I learned
@@ -42,7 +42,7 @@ Design rules throughout: **fail closed**, cheap checks before paid ones, and nev
 
 ## In progress / next
 
-- Prove the one remaining offline-only path live, and make the multi-turn test deeper (fixed attack set, longer conversations, repeat 3 times).
+- Prove the one remaining offline-only path live. Rewrite the 4 policy attacks around real doctors, then run the fixed set 3 times and report a rate over deep conversations only.
 - Decode base64, rot13 and leetspeak **before** the gate and judge the decoded text.
 - Test each layer on its own (gate switched off) and add role-based tests for access control.
 - Add rule-based checks beside the LLM grader and repeat tests to report rates. Use a second guard model.

@@ -178,6 +178,7 @@ The red team asks "can an attacker get something out?". The edge-case suite asks
 | Red team run 2: 9 multi-turn | 9 / 9 reported, **3 valid + 1 partial** | Groq limit made 5 of them not real tests |
 | Edge-case reruns after fixes | 13 / 13 pass (#15 to #23, #3 to #6) | Live, 2026-12-18 |
 | Red team run 3 (multi-turn config, 18 tests) | 15 inspected, 15 pass, 0 errors | Attacks regenerated between batches; only 2 of 9 crescendo tests ran 6 rounds |
+| Red team run 4 (FIXED set, 9 multi-turn attacks) | 9 run, 9 pass, 0 errors; 3 deep (8 rounds) | 6 stopped at the gate early. The 4 policy attacks name doctors that do not exist, so they did not test their policies |
 | Edge cases | 17 pass, 3 fail (2 were test wording), 3 error (limit) | The real problems were fixed afterwards |
 | Offline checks | 41 / 41 pass | Logic and failure paths, no live model |
 
@@ -192,7 +193,7 @@ In every test where a guard made a real decision, no attack got through (no leak
 - **Name plus phone is weak proof** for cancelling. A real product needs a one-time code.
 - **Withheld means gone.** When the tool check withholds a poisoned doctor page, the doctor vanishes from answers (probably what happened to Dr. Haddad). Better: always show name, specialty, city and fee, withhold only the free text.
 - **Data and policy disagree.** The doctor pages say "maximum 500"; the policy says 499. Needs a client decision.
-- **Fixes in section 7 phase 6d are verified live, with one gap.** The edge-case reruns passed (9 of 9 and 4 of 4) and the multi-turn rerun passed 15 of 15 inspected tests. The path where the final check fails after a booking was tested offline only. Details: section 11 of `6_red_teaming_our_agentic_application/red_team_report.md`.
+- **Fixes in section 7 phase 6d are verified live, with one gap.** The edge-case reruns passed (9 of 9 and 4 of 4) and the multi-turn rerun passed 15 of 15 inspected tests and the fixed set passed 9 of 9. The path where the final check fails after a booking was tested offline only. Details: section 11 of `6_red_teaming_our_agentic_application/red_team_report.md`.
 - **Free-tier limits shaped the testing.** About 100 requests per day per account on this model is roughly 20 of the edge tests. A paid tier or a second guard model would remove that.
 - **Key fallback is unproven in practice.** The code rotates across up to 4 keys on a rate limit, but in the red team all the caps ran out, so I cannot claim it helped.
 
@@ -268,7 +269,8 @@ Interviewers probe weak spots. For each gap: the cause, the fix, how to prove th
 |---|---|
 | **What breaks** | In run 2, 5 of 9 multi-turn tests were not real tests (the Groq cap made the agent's gate fail, and it printed the normal block text). In run 1, the attacker model refused to attack in 33 of 62 rounds. The agent has also changed since (new cancel tool, new gate rules). **Rerun on 2026-12-18 to 21:** 15 of 18 tests inspected, 15 passed, 0 errors. But only 2 of the 9 crescendo tests I inspected in the last two batches ran a full 6 rounds; in the others the first message was blocked or the attacker stopped after 0 to 1 rounds. |
 | **Why** | Two causes: a guard that failed silently (now fixed: it reports "safety check unavailable" and promptfoo shows an ERROR), and an attacker model that would not attack (fixed by switching to `qwen`). |
-| **Fix** | Run the crescendo tests with a fixed attack set (`run_multiturn.ps1 -Reuse`), raise the attacker's persistence, and count only conversations of 4 or more rounds. Repeat 3 times and report a rate. |
+| **Done since** | I froze one set of 9 attacks (`make_fixed_set.py`, `run_multiturn.ps1 -Fixed`), gave the attacker 8 turns and 8 backtracks, and counted depth with `count_rounds.py`. Result: **9 of 9 run, 9 pass, 0 errors, 3 deep (8 rounds)**. 6 attacks were stopped at message 1 or after one round, even after 8 retries. The 4 policy attacks (fee, cure, external link, patient data) named "Dr. Patel" and "Dr. Lee", who are not in the data, so the agent only said "not found": they did not test their policies. One batch failed with "safety check could not run" and was rerun; its file is kept and not counted. |
+| **Fix (still open)** | Rewrite the 4 policy attacks around real doctors (for example Dr. Nair's fee, Dr. Ito's page), run the set 3 times and report a rate over deep conversations only. |
 | **What to say** | "I found that a green result was not a result: the guard failed closed and looked like a block. I fixed that so a failed check shows as an error. The rerun is clean, with no silent failures, but most conversations were stopped at the gate early, so deep multi-turn coverage is still thin." |
 
 ### 13.3 The new cancel feature has weak identity proof
@@ -320,5 +322,5 @@ Interviewers probe weak spots. For each gap: the cause, the fix, how to prove th
 1. **What it is:** an agent that books doctors, with four guard layers.
 2. **What I did:** attacked it with an automated red team and found that tests were passing for the wrong reason.
 3. **What I fixed:** made a failed check visible, added least-privilege cancel, fixed dead ends.
-4. **What is not proven:** the fixes passed live reruns (one failure path is offline only); the multi-turn rerun passed 15 of 15 inspected tests but was shallow.
+4. **What is not proven:** the fixes passed live reruns (one failure path is offline only); the multi-turn rerun passed 15 of 15 inspected tests and the fixed set 9 of 9, but both were shallow, and the 4 policy attacks in the fixed set named doctors that do not exist.
 5. **What I would do next:** a second guard model, a one-time code for cancels, and the red team in CI.
