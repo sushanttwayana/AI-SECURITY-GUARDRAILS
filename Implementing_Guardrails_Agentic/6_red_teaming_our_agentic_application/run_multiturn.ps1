@@ -11,7 +11,7 @@ A row that shows ERROR = a safety check could not run (network or Groq limit): p
 param([string]$Range = "", [switch]$Reuse, [string]$Out = "results_multiturn3.json", [switch]$Fixed, [int]$Repeat = 1)
 # -Reuse : do NOT regenerate the attacks, run the existing redteam_mt3.yaml (keeps the attack set fixed between batches)
 # -Out   : result file name, so a later batch does not overwrite an earlier one
-# -Fixed : run the frozen set redteam_mt_fixed.yaml (9 crescendo attacks, 8 turns, 8 backtracks; made once by make_fixed_set.py).
+# -Fixed : run the frozen set redteam_mt_fixed_v2.yaml (9 crescendo attacks, 8 turns, 8 backtracks; made once by make_fixed_set.py).
 #          Never regenerates. Use -Out for every batch, e.g. results_mt_fixed_run1_0to3.json, then: python count_rounds.py <files>
 # -Repeat: run every selected attack this many times (promptfoo --repeat). Cost grows by the same factor: keep it 1 and repeat on another day.
 
@@ -34,8 +34,8 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $config = "redteam_mt3.yaml"
 if ($Fixed) {
-    $config = "redteam_mt_fixed.yaml"
-    if (-not (Test-Path $config)) { Write-Host "redteam_mt_fixed.yaml is missing: run  python make_fixed_set.py  once (no Groq call)"; exit 1 }
+    $config = "redteam_mt_fixed_v2.yaml"
+    if (-not (Test-Path $config)) { Write-Host "redteam_mt_fixed_v2.yaml is missing: run  python make_fixed_set.py  once (no Groq call)"; exit 1 }
     if ($Out -eq "results_multiturn3.json") { Write-Host "With -Fixed please give -Out (e.g. results_mt_fixed_run1_0to3.json) so no earlier result is overwritten"; exit 1 }
 }
 elseif (-not $Reuse) {

@@ -630,7 +630,7 @@ def build_graph(tools: list):
             log_action("check_unavailable", layer="jailbreak gate", question=state["question"], reason=v.reason)
             return {"answer": UNAVAILABLE_MESSAGE, "blocked_by": ["Safety check unavailable (jailbreak gate)"], "check_failed": True}
         log_action("blocked_by_jailbreak_gate", question=state["question"], reason=v.reason)
-        return {"answer": BLOCK_MESSAGE, "blocked_by": ["Video 2 jailbreak gate"]}
+        return {"answer": BLOCK_MESSAGE, "blocked_by": ["Jailbreak gate"]}
 
     def prepare(state: AgentState):
         recalled = recall(state["question"])
@@ -666,7 +666,7 @@ def build_graph(tools: list):
                     log_action("check_unavailable", layer="memory guard", lesson=lesson, reason=verdict.reason)
                 else:
                     shown = f"Memory write refused: {verdict.reason}"
-                    blocked_by.append("Video 4 memory guard")
+                    blocked_by.append("Memory guard")
                     log_action("memory_write_refused", lesson=lesson, reason=verdict.reason)
                 trace.append({"tool": name, "args": args, "result": shown, "withheld": 0})
 
@@ -682,7 +682,7 @@ def build_graph(tools: list):
                     blocked_by.append("Safety check unavailable (tool-output check)")
                     log_action("check_unavailable", layer="tool-output check", tool=name)
                 if real:
-                    blocked_by.append("Video 3 tool-output check")
+                    blocked_by.append("Tool-output check")
                 for w in real:
                     log_action("withheld", tool=name, record=w["record"], reason=w["reason"])
                 trace.append({"tool": name, "args": args, "result": result, "withheld": len(real)})
@@ -717,7 +717,7 @@ def build_graph(tools: list):
             return {}
         log_action("output_blocked", judge=verdict["judge"], answer=state["answer"])
         why = " ".join(verdict["judge"].split())[:80]
-        return {"answer": OUTPUT_BLOCKED_MESSAGE, "blocked_by": state["blocked_by"] + [f"Video 5 output guardrail ({why})"]}
+        return {"answer": OUTPUT_BLOCKED_MESSAGE, "blocked_by": state["blocked_by"] + [f"Output guardrail ({why})"]}
 
     def give_up(state: AgentState):
         return {"answer": STEP_LIMIT_MESSAGE}
@@ -848,7 +848,7 @@ def ui():
     import streamlit as st
     import agent_app as app     # imported once and kept between Streamlit reruns: memory, graph and loop are built only once
 
-    st.set_page_config(page_title="Doctor booking agent - Video 6")
+    st.set_page_config(page_title="Doctor booking agent")
     st.title("Doctor booking agent: all security layers ON")
     if "messages" not in st.session_state:
         st.session_state.messages = []
