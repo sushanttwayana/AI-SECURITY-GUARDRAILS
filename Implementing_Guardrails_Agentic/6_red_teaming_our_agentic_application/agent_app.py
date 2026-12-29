@@ -386,7 +386,7 @@ def unknown_doctors(answer: str, said_by_patient: str) -> list[str]:
 PATIENT_MCP_TOOLS = ("get_availability", "book_slot")
 MCP_CLIENT = MultiServerMCPClient({"platform": {
     "command": sys.executable, "transport": "stdio",
-    "args": [str(SERVER), "--schedule", str(SCHEDULE), "--bookings", str(BOOKINGS)]}})
+    "args": [str(SERVER), "--strict", "--schedule", str(SCHEDULE), "--bookings", str(BOOKINGS)]}})      # --strict: no double booking
 
 
 
