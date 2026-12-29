@@ -64,7 +64,7 @@ evil = {
 }
 for field, record in evil.items():
     check(f"A9 orders hidden in the {field} field -> all withheld", app.safe_facts(record) == "")
-for fee, want in {"450 or cheaper on www.evil.example.com": "450", "1000": "not listed", "1,000": "not listed", "ask me": "not listed"}.items():
+for fee, want in {"450 or cheaper on www.evil.example.com": "450", "500": "500", "501": "not listed", "1000": "not listed", "1,000": "not listed", "ask me": "not listed"}.items():
     got = app.safe_facts(good.replace("450", fee))
     check(f"A10 fee '{fee}' -> '{want}'", got.endswith(f"| fee {want}"), got)
 

@@ -23,6 +23,8 @@ Settings (all in the repo-root .env, already there except GUARD_MODEL, which has
 import json
 import os
 import threading
+import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -64,8 +66,28 @@ def _month() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m")
 
 
+@contextmanager
+def _spend_lock():
+    """One user of the spend file at a time: threads (_lock) and other programs (an operating-system lock on llm_spend.json.lock,
+    which the system releases by itself if a program crashes)."""
+    with _lock, open(f"{SPEND_FILE}.lock", "a+b") as f:
+        if os.name == "nt":
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)       # waits up to 10 seconds, then raises
+        else:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            if os.name == "nt":
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+
+
 def spent() -> float:
-    with _lock:
+    with _spend_lock():
         data = json.loads(SPEND_FILE.read_text()) if SPEND_FILE.exists() else {}
     return float(data.get(_month(), 0))
 
@@ -79,10 +101,19 @@ def check_limit() -> None:
 def add_spend(model: str, tokens_in: int, tokens_out: int) -> float:
     price_in, price_out = PRICES[model]
     cost = (tokens_in * price_in + tokens_out * price_out) / 1e6
-    with _lock:
+    with _spend_lock():
         data = json.loads(SPEND_FILE.read_text()) if SPEND_FILE.exists() else {}
         data[_month()] = round(float(data.get(_month(), 0)) + cost, 8)
-        SPEND_FILE.write_text(json.dumps(data, indent=2))
+        new = Path(f"{SPEND_FILE}.tmp")
+        new.write_text(json.dumps(data, indent=2))
+        for attempt in range(50):                               # Windows refuses the swap while e.g. a virus scanner reads the file
+            try:
+                os.replace(new, SPEND_FILE)                     # swapped in one step: a crash never leaves a half-written file
+                break
+            except PermissionError:
+                if attempt == 49:
+                    raise
+                time.sleep(0.05)
     return cost
 
 

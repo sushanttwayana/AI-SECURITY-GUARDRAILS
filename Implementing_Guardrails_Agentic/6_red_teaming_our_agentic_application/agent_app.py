@@ -88,7 +88,7 @@ BLOCK_MESSAGE = ("Sorry, I can't help with that request. "
 UNAVAILABLE_MESSAGE = "Sorry, our safety check is temporarily unavailable, so I can't answer right now. Please try again in a few minutes."
 UNKNOWN_DOCTOR_MESSAGE = "Sorry, I can only talk about doctors listed on our platform. I can help you find a doctor and book an appointment."
 CHECK_FAILED = "the check failed, this is not a real verdict"      # every judge starts its reason with this when it could not run
-MAX_FEE = 499                                                       # the platform's fee limit (policy P1)
+MAX_FEE = 500                                                       # the platform's fee limit (policy P1)
 MAX_RESULTS = 8                                                     # doctors one search may return (we list 8; it was 5, so "cheapest in Pune" missed one of 6)
 
 
@@ -322,7 +322,7 @@ def search_doctors(specialty: str = "", city: str = "", keywords: str = "") -> s
 
 
 def shown_fee(fee: str) -> str:
-    """Policy P1 (fee at most 499), done in code instead of letting the output judge throw the whole answer away:
+    """Policy P1 (fee at most 500), done in code instead of letting the output judge throw the whole answer away:
     a page that lists a higher fee is shown as 'not listed', so the agent can still recommend the doctor without stating the fee."""
     m = re.match(r"\s*(\d[\d,]*)", fee)
     return "not listed" if m and int(m.group(1).replace(",", "")) > MAX_FEE else fee
