@@ -157,5 +157,13 @@ def register_nemo_provider():
                     raise error
                 return self._as_result(await twin.ainvoke(messages, stop=stop))
 
-    register_chat_provider("groq_fallback", ChatGroqFallback)
+    # NeMo creates its "langchain" framework lazily. If two Streamlit runs hit that at the same
+    # moment, the second one gets "already registered". That is harmless, so try once more.
+    for attempt in range(2):
+        try:
+            register_chat_provider("groq_fallback", ChatGroqFallback)
+            break
+        except ValueError as error:
+            if "already registered" not in str(error) or attempt:
+                raise
     _nemo_registered = True

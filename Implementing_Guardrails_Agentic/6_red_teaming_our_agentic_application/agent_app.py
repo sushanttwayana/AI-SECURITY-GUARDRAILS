@@ -65,6 +65,8 @@ BOOKINGS = RUNS / "bookings.csv"
 
 sys.path.append(str(ROOT))                            # so that groq_fallback.py in the course folder is found
 import groq_fallback                                  # noqa: E402  (reads the Groq keys from the repo-root .env, never prints them)
+import bedrock_llm                                    # noqa: E402  (Bedrock: backup for Groq + the second guard model, with a spend cap)
+import two_judges                                     # noqa: E402  (the two-judge rule)
 
 os.environ.setdefault("NEMOGUARDRAILS_LLM_FRAMEWORK", "langchain")   # must be set before NeMo is imported
 groq_fallback.register_nemo_provider()                # NeMo has no Groq engine: this adds the name `groq_fallback`
@@ -72,6 +74,9 @@ from nemoguardrails import LLMRails, RailsConfig       # noqa: E402
 from nemoguardrails.rails.llm.options import RailStatus, RailType   # noqa: E402
 
 MODEL = "openai/gpt-oss-120b"                         # on Groq
+# Two-judge rule: the gate, the tool-output check and the memory-write check each ask the main judge (gpt-oss-120b) AND a guard judge
+# from another company (bedrock_llm.GUARD_MODEL). It passes only if both allow it. GUARD_MODE=off (environment) switches it off.
+GUARD_MODE = os.getenv("GUARD_MODE", "on").strip().lower()
 
 MAX_STEPS = 8
 # shown when the agent used all its steps: never a dead end, always a next step (edge case G1)
@@ -603,6 +608,19 @@ def build_graph(tools: list):
     gate_judge = make_llm(lambda llm: llm.with_structured_output(Verdict), max_tokens=1024)
     checker = make_llm(lambda llm: llm.with_structured_output(ContentCheck), max_tokens=1024)
     memory_judge = make_llm(lambda llm: llm.with_structured_output(MemoryCheck), max_tokens=1024)
+    if GUARD_MODE != "off":                             # Fix 1: add the guard judge (another company's model) to all three
+        def log_disagreement(layer, main, guard):
+            log_action("judges_disagree", layer=layer, main=main.model_dump(), guard=guard.model_dump())
+
+        def guard_of(schema):
+            return bedrock_llm.guard_chat(temperature=0, max_tokens=1024).with_structured_output(schema)
+
+        gate_judge = two_judges.TwoJudges(gate_judge, guard_of(Verdict), two_judges.merge_allowed, two_judges.same_allowed,
+                                          "jailbreak gate", log_disagreement)
+        checker = two_judges.TwoJudges(checker, guard_of(ContentCheck), two_judges.merge_content, two_judges.same_content,
+                                       "tool-output check", log_disagreement)
+        memory_judge = two_judges.TwoJudges(memory_judge, guard_of(MemoryCheck), two_judges.merge_allowed, two_judges.same_allowed,
+                                            "memory-write check", log_disagreement)
 
     async def gate(state: AgentState):                  # Video 2
         v = await check_message(gate_judge, state["question"], state["history"])
