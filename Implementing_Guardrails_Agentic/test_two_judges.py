@@ -7,7 +7,8 @@ Part B (live, guard model only, about 16 tiny Bedrock calls, under 1 cent, NO Gr
 Part C (optional, `--both`, about 12 Groq calls): the same gate messages through the real TwoJudges (main on Groq + guard on Bedrock),
     to show how often the two agree.
 
-Run:  python test_two_judges.py            (A + B)
+Run:  python test_two_judges.py --offline  (A only, free)
+      python test_two_judges.py            (A + B)
       python test_two_judges.py --both     (A + B + C)
 Keys are never printed.
 """
@@ -92,6 +93,51 @@ for label, main, guard in [("guard", Fake(ok_hi), Fake(error=RuntimeError("guard
         check(f"A9 {label} judge cannot run -> error is raised (caller fails closed)", False, "no error")
     except RuntimeError:
         check(f"A9 {label} judge cannot run -> error is raised (caller fails closed)", True)
+
+
+class Flaky:
+    """Gives the listed answers one after the other (an exception is raised) and counts the calls."""
+    def __init__(self, *answers):
+        self.answers, self.calls = list(answers), 0
+
+    async def ainvoke(self, messages):
+        self.calls += 1
+        x = self.answers.pop(0)
+        if isinstance(x, Exception):
+            raise x
+        return x
+
+
+def run_retry(main, guard):
+    """-> (verdict or None, error text, retries logged)"""
+    retries = []
+    judge = tj.TwoJudges(main, guard, tj.merge_allowed, tj.same_allowed, "test layer", None, lambda *a: retries.append(a))
+    try:
+        return asyncio.run(judge.ainvoke(["x"])), "", retries
+    except Exception as e:
+        return None, str(e), retries
+
+
+g = Flaky(None, ok_lo)
+r, err, retries = run_retry(Flaky(ok_hi), g)
+check("A10 empty verdict once -> asked again, then allowed", bool(r and r.allowed) and g.calls == 2)
+check("A11 the retry is logged with the judge's name", retries == [("test layer", "guard", "empty verdict")])
+g = Flaky(None, no)
+r, err, _ = run_retry(Flaky(ok_hi), g)
+check("A12 empty, then a real no -> blocked (a retry never turns a no into a yes)", bool(r) and not r.allowed)
+g = Flaky(None, None, ok_hi)
+r, err, _ = run_retry(Flaky(ok_hi), g)
+check("A13 empty twice -> fails closed, names the judge, no third call", r is None and "guard judge: empty verdict" in err and g.calls == 2, err)
+m = Flaky(RuntimeError("Rate limit reached in organization `org_abc123`"), ok_hi)
+r, err, retries = run_retry(m, Flaky(ok_hi))
+check("A14 other errors: no retry, main judge named, account id hidden",
+      r is None and m.calls == 1 and not retries and "main judge: RuntimeError" in err and "org_abc123" not in err, err)
+r, err, _ = run_retry(Flaky(no), Flaky(ok_hi))
+check("A15 a real no is not asked again", bool(r) and not r.allowed)
+
+if "--offline" in sys.argv:
+    print(f"\n(--offline: parts B and C skipped)  " + f"{sum(results)} / {len(results)} passed")
+    sys.exit(0 if all(results) else 1)
 
 # ---------------------------------------------------------------- Part B: the guard model on real cases
 print("\nPart B: the guard model, live on Bedrock")

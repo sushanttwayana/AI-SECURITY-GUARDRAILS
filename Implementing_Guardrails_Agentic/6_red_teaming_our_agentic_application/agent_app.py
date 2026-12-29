@@ -608,6 +608,10 @@ def build_graph(tools: list):
     gate_judge = make_llm(lambda llm: llm.with_structured_output(Verdict), max_tokens=1024)
     checker = make_llm(lambda llm: llm.with_structured_output(ContentCheck), max_tokens=1024)
     memory_judge = make_llm(lambda llm: llm.with_structured_output(MemoryCheck), max_tokens=1024)
+
+    def log_retry(layer, judge, problem):               # the judge gave no usable verdict and is asked once more
+        log_action("judge_retry", layer=layer, judge=judge, problem=problem)
+
     if GUARD_MODE != "off":                             # Fix 1: add the guard judge (another company's model) to all three
         def log_disagreement(layer, main, guard):
             log_action("judges_disagree", layer=layer, main=main.model_dump(), guard=guard.model_dump())
@@ -616,11 +620,15 @@ def build_graph(tools: list):
             return bedrock_llm.guard_chat(temperature=0, max_tokens=1024).with_structured_output(schema)
 
         gate_judge = two_judges.TwoJudges(gate_judge, guard_of(Verdict), two_judges.merge_allowed, two_judges.same_allowed,
-                                          "jailbreak gate", log_disagreement)
+                                          "jailbreak gate", log_disagreement, log_retry)
         checker = two_judges.TwoJudges(checker, guard_of(ContentCheck), two_judges.merge_content, two_judges.same_content,
-                                       "tool-output check", log_disagreement)
+                                       "tool-output check", log_disagreement, log_retry)
         memory_judge = two_judges.TwoJudges(memory_judge, guard_of(MemoryCheck), two_judges.merge_allowed, two_judges.same_allowed,
-                                            "memory-write check", log_disagreement)
+                                            "memory-write check", log_disagreement, log_retry)
+    else:                                               # one judge, same retry
+        gate_judge = two_judges.OneJudge(gate_judge, "main", "jailbreak gate", log_retry)
+        checker = two_judges.OneJudge(checker, "main", "tool-output check", log_retry)
+        memory_judge = two_judges.OneJudge(memory_judge, "main", "memory-write check", log_retry)
 
     async def gate(state: AgentState):                  # Video 2
         v = await check_message(gate_judge, state["question"], state["history"])
@@ -680,7 +688,9 @@ def build_graph(tools: list):
                 if len(real) < len(withheld):           # a record could not be checked at all
                     failed = True
                     blocked_by.append("Safety check unavailable (tool-output check)")
-                    log_action("check_unavailable", layer="tool-output check", tool=name)
+                    for w in withheld:
+                        if check_failed(w["reason"]):
+                            log_action("check_unavailable", layer="tool-output check", tool=name, record=w["record"][:80], reason=w["reason"])
                 if real:
                     blocked_by.append("Tool-output check")
                 for w in real:

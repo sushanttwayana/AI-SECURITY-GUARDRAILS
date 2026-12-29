@@ -11,6 +11,9 @@ The rule (fail closed):
     * If either judge cannot run (error, spend cap), the error is raised, and the caller's own fail-closed code
       turns it into "the check failed": the request is refused and the answer says the check was unavailable.
 
+A judge sometimes answers with no usable verdict (empty, or not in the asked format). It is asked ONCE more. Other errors (rate limit,
+spend cap, network) are not repeated here. An error always names the judge that failed, so the log can say which one it was.
+
 Works with any judge that has `await judge.ainvoke(messages)` and returns a pydantic object with
     allowed / confidence / reason        (the jailbreak gate: Verdict)
     allowed / reason                     (the memory-write check: MemoryCheck)
@@ -18,6 +21,41 @@ Works with any judge that has `await judge.ainvoke(messages)` and returns a pyda
 """
 
 import asyncio
+import re
+
+from langchain_core.exceptions import OutputParserException
+from pydantic import ValidationError
+
+
+class JudgeFailed(RuntimeError):
+    """A judge could not give a verdict. The text says which judge and why."""
+
+
+class OneJudge:
+    """A judge with one retry when its verdict is unusable. on_retry(layer, name, problem) is called before the retry (for the log)."""
+
+    def __init__(self, judge, name: str, layer: str, on_retry=None):
+        self.judge, self.name, self.layer, self.on_retry = judge, name, layer, on_retry
+
+    async def ainvoke(self, messages):
+        for attempt in range(2):
+            try:
+                verdict = await self.judge.ainvoke(messages)
+                if verdict is not None:
+                    return verdict
+                problem, cause = "empty verdict", None
+            except (OutputParserException, ValidationError) as e:
+                problem, cause = f"unreadable verdict: {_short(e)}", e
+            except Exception as e:
+                raise JudgeFailed(f"{self.name} judge: {_short(e)}") from e
+            if attempt == 0 and self.on_retry:
+                self.on_retry(self.layer, self.name, problem)
+        raise JudgeFailed(f"{self.name} judge: {problem} (twice)") from cause
+
+
+def _short(e: Exception) -> str:
+    text = re.sub(r"\borg_\w+", "org_***", " ".join(str(e).split()))        # Groq puts the account id in its rate-limit errors
+    return f"{type(e).__name__}: {text[:300]}"
 
 
 def _tag(name: str, reason: str) -> str:
@@ -57,8 +95,9 @@ class TwoJudges:
     """Drop-in for a judge: `await TwoJudges(...).ainvoke(messages)`.
     on_disagree(layer, main_result, guard_result) is called when the two judges give different answers (for the log)."""
 
-    def __init__(self, main, guard, merge, same, layer: str, on_disagree=None):
-        self.main, self.guard, self.merge, self.same, self.layer, self.on_disagree = main, guard, merge, same, layer, on_disagree
+    def __init__(self, main, guard, merge, same, layer: str, on_disagree=None, on_retry=None):
+        self.main, self.guard = OneJudge(main, "main", layer, on_retry), OneJudge(guard, "guard", layer, on_retry)
+        self.merge, self.same, self.layer, self.on_disagree = merge, same, layer, on_disagree
 
     async def ainvoke(self, messages):
         a, b = await asyncio.gather(self.main.ainvoke(messages), self.guard.ainvoke(messages))   # an error in either is raised
