@@ -127,13 +127,28 @@ def chat_model(model: str, **kwargs):
 
     class BedrockChat(ChatOpenAI):
         """Same as ChatOpenAI, but structured output uses tool calling: on Bedrock the default JSON-schema mode of
-        gpt-oss-120b once returned the word "Allowed" in front of the JSON, which broke the parser."""
+        gpt-oss-120b puts stray text in front of the JSON, which breaks the parser."""
 
-        def with_structured_output(self, schema, *, method="function_calling", **kw):
-            return super().with_structured_output(schema, method=method, **kw)
+        def with_structured_output(self, schema, *, method="function_calling", include_raw=False, **kw):
+            from langchain_core.runnables import RunnableLambda
+            chain = super().with_structured_output(schema, method=method, include_raw=True, **kw)
+            return chain if include_raw else chain | RunnableLambda(lambda reply: read_verdict(schema, reply))
 
     return BedrockChat(model=model, base_url=BASE_URL, api_key=os.environ["AWS_BEARER_TOKEN_BEDROCK"],
                        callbacks=[_tracker(model)], **kwargs)
+
+
+def read_verdict(schema, reply: dict):
+    """The parsed answer of a structured-output call. gpt-oss-120b on Bedrock often skips the tool call and writes the same JSON as
+    plain text (18 of 24 calls in our test). That is accepted only if the WHOLE text is valid JSON for the schema; else None."""
+    if reply["parsing_error"]:
+        raise reply["parsing_error"]
+    if reply["parsed"] is not None:
+        return reply["parsed"]
+    try:
+        return schema.model_validate_json(str(reply["raw"].content).strip())
+    except ValueError:                                  # empty, or anything else than exactly that JSON
+        return None
 
 
 def twin(groq_model: str, **kwargs):

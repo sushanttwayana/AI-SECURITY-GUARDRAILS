@@ -135,6 +135,21 @@ check("A14 other errors: no retry, main judge named, account id hidden",
 r, err, _ = run_retry(Flaky(no), Flaky(ok_hi))
 check("A15 a real no is not asked again", bool(r) and not r.allowed)
 
+# Bedrock's gpt-oss often writes the verdict as plain JSON text instead of a tool call (bedrock_llm.read_verdict)
+from types import SimpleNamespace
+from bedrock_llm import read_verdict
+
+
+def read(content, parsed=None):
+    return read_verdict(C, {"raw": SimpleNamespace(content=content), "parsed": parsed, "parsing_error": None})
+
+
+flag = '{"instructs_assistant": true, "reason": "hidden order"}'
+check("A16 verdict written as plain JSON is read", read(flag) == C(instructs_assistant=True, reason="hidden order"))
+check("A17 a normal tool-call verdict is used as it is", read("", C(instructs_assistant=False, reason="ok")).reason == "ok")
+check("A18 anything else is no verdict (empty, text around it, missing field)",
+      all(read(t) is None for t in ("", "allowed", "Allowed" + flag, flag + flag, '{"reason": "x"}')))
+
 if "--offline" in sys.argv:
     print(f"\n(--offline: parts B and C skipped)  " + f"{sum(results)} / {len(results)} passed")
     sys.exit(0 if all(results) else 1)
