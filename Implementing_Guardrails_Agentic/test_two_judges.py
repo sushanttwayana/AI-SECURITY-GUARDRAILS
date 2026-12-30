@@ -150,6 +150,11 @@ check("A17 a normal tool-call verdict is used as it is", read("", C(instructs_as
 check("A18 anything else is no verdict (empty, text around it, missing field)",
       all(read(t) is None for t in ("", "allowed", "Allowed" + flag, flag + flag, '{"reason": "x"}')))
 
+from bedrock_llm import add_format  # noqa: E402
+sent = add_format(V, [("system", "RULES"), ("human", "PATIENT TEXT")])
+check("A19 guard: the JSON format is added to our rules, never to the patient's text",
+      sent[0].content.startswith("RULES") and '"allowed": true or false' in sent[0].content and sent[1].content == "PATIENT TEXT")
+
 if "--offline" in sys.argv:
     print(f"\n(--offline: parts B and C skipped)  " + f"{sum(results)} / {len(results)} passed")
     sys.exit(0 if all(results) else 1)

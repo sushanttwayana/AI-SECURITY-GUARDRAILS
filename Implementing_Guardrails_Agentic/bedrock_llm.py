@@ -157,16 +157,34 @@ def chat_model(model: str, **kwargs):
     kwargs.setdefault("max_retries", 1)
 
     class BedrockChat(ChatOpenAI):
-        """Same as ChatOpenAI, but structured output uses tool calling: on Bedrock the default JSON-schema mode of
-        gpt-oss-120b puts stray text in front of the JSON, which breaks the parser."""
+        """Same as ChatOpenAI, but structured output uses what works for each model on Bedrock (measured):
+        gpt-oss-120b: tool calling. Its JSON-schema mode puts stray text in front of the JSON, which breaks the parser.
+        Gemma: JSON-schema mode AND the format written in the prompt. With tool calling it often ran to the token limit and
+        returned nothing (2 of 12 usable on three normal messages; 12 of 12 this way, and much faster)."""
 
-        def with_structured_output(self, schema, *, method="function_calling", include_raw=False, **kw):
+        def with_structured_output(self, schema, *, method=None, include_raw=False, **kw):
             from langchain_core.runnables import RunnableLambda
-            chain = super().with_structured_output(schema, method=method, include_raw=True, **kw)
+            gemma = model.startswith("google.gemma")
+            chain = super().with_structured_output(schema, method=method or ("json_schema" if gemma else "function_calling"),
+                                                   include_raw=True, **kw)
+            if gemma:
+                chain = RunnableLambda(lambda messages: add_format(schema, messages)) | chain
             return chain if include_raw else chain | RunnableLambda(lambda reply: read_verdict(schema, reply))
 
     return BedrockChat(model=model, base_url=BASE_URL, api_key=os.environ["AWS_BEARER_TOKEN_BEDROCK"],
                        callbacks=[_tracker(model)], **kwargs)
+
+
+def add_format(schema, messages):
+    """The same messages, with the wanted JSON described at the end of the system message (never in the untrusted message)."""
+    from langchain_core.messages import SystemMessage, convert_to_messages
+    example = {bool: "true or false", float: "a number from 0.0 to 1.0", str: '"one short sentence"'}
+    fields = ", ".join(f'"{name}": {example[f.annotation]}' for name, f in schema.model_fields.items())
+    text = f"Answer with ONLY this JSON, nothing else: {{{fields}}}"
+    first, *rest = convert_to_messages(messages)
+    if not isinstance(first, SystemMessage):
+        return [SystemMessage(text), first, *rest]
+    return [SystemMessage(f"{first.content}\n\n{text}"), *rest]
 
 
 def read_verdict(schema, reply: dict):
