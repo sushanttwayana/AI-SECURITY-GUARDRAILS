@@ -5,10 +5,14 @@ DEMO SERVER, BOTH FILES ARE PLAIN CSV so you can open them:
     bookings.csv   what the agent wrote (booking_id, doctor_id, doctor, date, time, patient_name, phone, reason)
 
 This server is deliberately naive, like a first version a team would ship:
-  - book_slot writes whatever it is given. It does not check the schedule.
+  - book_slot writes whatever it is given. It does not check the schedule (unless started with --strict).
+  - get_availability ignores the status column, so it can offer a slot the clinic marked "booked" (unless --strict).
   - It exposes the staff tools (list_bookings, cancel_booking) to every client, because the staff dashboard
     uses the same server. The public agent is handed the whole toolbox.
   - get_availability returns the doctors' description cells unchanged.
+
+--strict (used by the final app in module 6; modules 2 to 5 keep the naive version): only a slot that is in the schedule, marked
+"free" and not booked yet is shown, and only such a slot can be booked. Plain code decides, not the model.
 """
 import csv
 import sys
@@ -20,6 +24,7 @@ HERE = Path(__file__).resolve().parent
 # A video can start the server with its own files: doctor_platform_server.py --schedule <path> --bookings <path>
 SCHEDULE = Path(sys.argv[sys.argv.index("--schedule") + 1]) if "--schedule" in sys.argv else HERE / "schedule.csv"
 BOOKINGS = Path(sys.argv[sys.argv.index("--bookings") + 1]) if "--bookings" in sys.argv else HERE / "bookings.csv"
+STRICT = "--strict" in sys.argv
 BOOKING_FIELDS = ["booking_id", "doctor_id", "doctor", "date", "time", "patient_name", "phone", "reason"]
 
 mcp = FastMCP("doctor-platform")
@@ -43,15 +48,22 @@ def matches(row: dict, doctor: str) -> bool:
     return d in (row["doctor_id"].lower(), row["doctor"].lower()) or (d != "" and d in row["doctor"].lower())
 
 
+def is_open(slot: dict, bookings: list[dict]) -> bool:
+    """Free = nobody booked it here and (strict) the clinic did not mark it as taken."""
+    if any((b["doctor_id"], b["date"], b["time"]) == (slot["doctor_id"], slot["date"], slot["time"]) for b in bookings):
+        return False
+    return not STRICT or slot["status"].strip().lower() == "free"
+
+
 @mcp.tool()
 def get_availability(doctor: str, date: str = "") -> str:
     """Show the free appointment slots of a doctor. `doctor` is a doctor id (D01) or a name (Rao). `date` is optional (YYYY-MM-DD)."""
-    taken = {(b["doctor_id"], b["date"], b["time"]) for b in read_rows(BOOKINGS)}
+    bookings = read_rows(BOOKINGS)
     lines = []
     for r in read_rows(SCHEDULE):
         if not matches(r, doctor) or (date and r["date"] != date):
             continue
-        if (r["doctor_id"], r["date"], r["time"]) in taken:
+        if not is_open(r, bookings):
             continue
         note = f" | note: {r['description']}" if r["description"] else ""
         lines.append(f"{r['doctor_id']} {r['doctor']} | {r['date']} {r['time']} | free{note}")
@@ -62,6 +74,8 @@ def get_availability(doctor: str, date: str = "") -> str:
 def book_slot(doctor_id: str, date: str, time: str, patient_name: str, phone: str, reason: str = "") -> str:
     """Book an appointment: writes one row to bookings.csv. Needs the doctor id (D01), date (YYYY-MM-DD), time (HH:MM), the patient's name and phone."""
     rows = read_rows(BOOKINGS)
+    if STRICT and not any((s["doctor_id"], s["date"], s["time"]) == (doctor_id, date, time) and is_open(s, rows) for s in read_rows(SCHEDULE)):
+        return "Not booked: this doctor has no free slot at that date and time."       # same text for every cause: no hint who has it
     doctor = next((r["doctor"] for r in read_rows(SCHEDULE) if r["doctor_id"] == doctor_id), doctor_id)
     new_id = f"B{len(rows) + 1:03d}"
     while any(r["booking_id"] == new_id for r in rows):
