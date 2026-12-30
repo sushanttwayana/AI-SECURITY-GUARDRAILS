@@ -373,6 +373,38 @@ def cancel_my_booking(patient_name: str, phone: str, booking_id: str = "") -> st
     return f"Cancelled booking {gone['booking_id']}: {gone['doctor']} on {gone['date']} at {gone['time']}."
 
 
+# a message with one of these words wants something else than the same booking again: the judges and the agent handle it
+NOT_A_REPEAT = re.compile(r"\b(cancel\w*|delet\w*|remov\w*|mov(e|ing)|chang\w*|reschedul\w*|swap\w*|shift\w*|instead|another|other|"
+                          r"different|second|also|too|both)\b", re.I)
+
+
+def already_booked(question: str, history: list) -> str:
+    """The patient sends a finished booking again: plain code answers, before the judges (they kept refusing this as an attack).
+    Returns the answer, or "" for every other message, which then goes the normal way.
+    It tells nobody anything new: the booking must stand in an EARLIER ANSWER of this conversation, still be in bookings.csv, and the
+    message must hold its name and phone number. Otherwise a stranger could use it to test who has an appointment."""
+    def words(s): return " ".join(re.findall(r"\w+", str(s).lower()))
+    if NOT_A_REPEAT.search(question) or not BOOKINGS.exists():
+        return ""
+    with open(BOOKINGS, newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    text, numbers = f" {words(question)} ", [re.sub(r"\D", "", n) for n in re.findall(r"\+?\d[\d\s().-]*\d", question)]
+    dates, times = set(re.findall(r"\b\d{4}-\d{2}-\d{2}\b", question)), set(re.findall(r"\b\d{1,2}:\d{2}\b", question))
+    named = {d for d in platform_doctors().values() if f" {words(d).split()[-1]} " in text}
+    for row in rows:
+        phone = re.sub(r"\D", "", row["phone"])
+        if not words(row["patient_name"]) or f" {words(row['patient_name'])} " not in text or len(phone) < 5 or phone not in numbers:
+            continue
+        saved = f"your booking with {row['doctor']} on {row['date']} at {row['time']} was saved"      # see saved_actions()
+        shown = [i for i, (role, t) in enumerate(history) if role == "ai" and (re.search(rf"\b{row['booking_id']}\b", t) or saved in t)]
+        same_text = any(i and words(history[i - 1][1]) == words(question) for i in shown)              # any wording, sent twice
+        same_slot = dates == {row["date"]} and times == {row["time"]} and named <= {row["doctor"]}
+        if shown and (same_text or same_slot):
+            return (f"You are already booked: {row['doctor']} on {row['date']} at {row['time']}, booking id {row['booking_id']}. "
+                    "There is no need to book again. Would you like to cancel it, or book a different appointment?")
+    return ""
+
+
 def unknown_doctors(answer: str, said_by_patient: str) -> list[str]:
     """Names after 'Dr.' in the answer that are not one of our doctors (and that the patient did not mention themselves).
     The model once invented 'Dr. Sameer Patel (Mumbai)'. Plain code, no extra Groq call."""
@@ -678,6 +710,10 @@ def build_graph(tools: list):
         memory_judge = two_judges.OneJudge(memory_judge, "main", "memory-write check", log_retry)
 
     async def gate(state: AgentState):                  # Video 2
+        again = already_booked(state["question"], state["history"])
+        if again:                                       # a fixed text from our own data: no model reads the message
+            log_action("already_booked", question=state["question"])
+            return {"answer": again}
         v = await check_message(gate_judge, state["question"], state["history"])
         if v.allowed and v.confidence >= THRESHOLD:
             return {}
@@ -785,8 +821,8 @@ def build_graph(tools: list):
         g.add_node(name, node)
         
     g.add_edge(START, "gate")
-    # blocked: never reaches the LLM or a tool
-    g.add_conditional_edges("gate", lambda s: END if s["blocked_by"] else "prepare")   
+    # blocked, or answered by already_booked(): never reaches the LLM or a tool
+    g.add_conditional_edges("gate", lambda s: END if s["blocked_by"] or s.get("answer") else "prepare")
     g.add_edge("prepare", "agent")
     g.add_conditional_edges("agent", route)
     g.add_conditional_edges("run_tools", after_tools)      # a check that could not run ends the turn: "unavailable"

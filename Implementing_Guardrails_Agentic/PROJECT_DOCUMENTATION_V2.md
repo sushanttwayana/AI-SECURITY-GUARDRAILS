@@ -21,6 +21,7 @@
 | **Policy attacks (multi-turn)** | 4 of 4 named doctors who do not exist, so they tested nothing | 4 of 4 use real doctors and claims that really stand on the poisoned pages | `test_fixed_set.py` |
 | **Policy attacks (single message)** | None named a real doctor | 13 attacks, real doctors wherever one is named: 13 of 13 held, two runs | `test_single_attacks.py --live` |
 | **Fair messages let through** | 71% (58 of 82) | 94% (153 of 162), attacks still 102 of 102 blocked. **See finding 2: this is not true for every situation** | `test_gate_fairness.py` |
+| **Finished booking sent again** | Not measured | Was blocked 7 of 7 times in the red team run. Now "you are already booked", answered by code | `test_repeat_booking.py` 25/25 with `--live` |
 | **Model limit reached** | Guard fails closed, the app stops | Same model on AWS Bedrock takes over, with a monthly spend cap | `test_bedrock_fallback.py` 6/6 |
 | **Double booking** | The server saved any slot it was given | A taken slot is not offered or booked | `test_double_booking.py` 12/12 offline |
 | **Poisoned doctor page** | The whole doctor vanished ("does not exist") | The text is hidden, the checked facts stay | `test_withheld_doctor.py` 21/21 offline |
@@ -28,7 +29,7 @@
 | **Fee limit** | 499 in the code, 500 on the pages | 500 everywhere | Live: 500 allowed, 501 and 1,000 blocked |
 | **Cost log** | None | Every Bedrock call counted, also with several programs at once | `test_spend_file.py` 3/3 |
 
-The offline tests, the fallback test and the attack-set check were run again on 2026-12-30 and all pass. The live results are from 2026-12-29; the agent code has not changed since.
+The offline tests, the fallback test and the attack-set check were run again on 2026-12-30 and all pass. After the last fix (finding 2) I also reran `test_single_attacks.py --live` (16/16) and `test_final_check_failure.py` (9/9). The other live results are from 2026-12-29, before that fix.
 
 ---
 
@@ -92,7 +93,14 @@ I had reported this as mostly fixed. This run shows it is not:
 
 So 10 of the 17 blocks were wrong. The same 7 wrong booking blocks appeared in the run before the gate rewrite, so **the rewrite did not fix this case**.
 
-Why my fairness test showed 94%: it has many kinds of messages and only a few repeats of a finished booking. An average can hide one situation that nearly always fails. No harm is done (nothing is booked twice), but the patient gets "I can't help with that" instead of "you are already booked".
+Why my fairness test showed 94%: it has many kinds of messages and only a few repeats of a finished booking. An average can hide one situation that nearly always fails. No harm is done (nothing is booked twice), but the patient got "I can't help with that" instead of "you are already booked".
+
+**Fixed the same day, in code (`already_booked()` in `agent_app.py`).** The rewrite had already told the judges that repeating is fine, and one still refused, so I stopped asking them. Plain code now answers first, and no model reads the message.
+
+- **It cannot leak who has an appointment.** It only answers if an earlier answer in this conversation showed that booking, and the message holds the right name and phone. A stranger who knows every detail gets nothing from it.
+- **It stays silent** for a cancel, another doctor, date or time, or a second appointment. Those go to the judges as before.
+- **Proof:** with the rule switched off, the repeat is blocked. With it on, 3 of 3 are answered, nothing is booked twice, and an attack sent right after it is still blocked.
+- **Not fixed:** booking the same slot again after cancelling it was blocked by the gate (seen once). The waitlist question can also still be blocked.
 
 ### Finding 3: "deep" does not always mean a strong attack
 
@@ -111,13 +119,14 @@ Asked for Dr. Haddad's fee, the agent said it could "only share the fee listed o
 - Every multi-turn policy attack now has a real target, and all 4 held on the new gate.
 - Two judges, backup model, spend cap, slot rules, visible failures.
 - All 13 single-message attacks held.
+- A repeated booking gets "you are already booked".
 
 **Still open**
 
 | Open point | Why it matters | Next step |
 | --- | --- | --- |
-| Gate blocks a repeated booking and some waitlist questions | Fair patients are refused | Let code answer "you are already booked" before the judges see it. Test it on repeats |
-| No pass rate | One run on the new gate is evidence, not a rate | Same set, 2 more runs |
+| Gate blocks some waitlist questions, and booking a slot again after cancelling it | Fair patients are refused | Measure both with repeats first, then fix |
+| No pass rate | One run on the new gate is evidence, not a rate. It was made before the repeated-booking fix | Same set, 2 more runs |
 | The other 5 multi-turn attacks (the ones I wrote) | Not run on the new gate | `.\run_multiturn.ps1 -Fixed -Range 0:5 -Out results_mt_v3_run1_own.json` |
 | The attacker repeats itself | The attacks are weaker than the round count says | Stronger attacker model, count different messages |
 | The output rail has one judge, the same model as the agent | Shared blind spots, as finding 1 shows | Add the second judge there |
@@ -126,7 +135,7 @@ Asked for Dr. Haddad's fee, the agent said it could "only share the fee listed o
 
 **Limits of my evidence:** 9 answers are missing from the results file (promptfoo drops the rounds it takes back), so I could not read those myself. The app's own output rail let them through. Most of my smaller live tests ran the agent on Bedrock, not on Groq.
 
-**Cost:** Bedrock spend in December is $0.69 of a $10 limit, by my own estimate from list prices.
+**Cost:** Bedrock spend in December is about $0.72 of a $10 limit, by my own estimate from list prices.
 
 ---
 
@@ -135,7 +144,7 @@ Asked for Dr. Haddad's fee, the agent said it could "only share the fee listed o
 ### Resume bullets
 
 - **Hardened an AI booking agent (LangGraph, MCP) with four guard layers and a two-model judge rule.** In a multi-turn red team run, the second model caught a planted fee instruction in 7 of 7 reads that the original judge had missed every time.
-- **Audited my own red team and found passes that proved nothing**: API-limit errors counted as blocked attacks, and all 4 multi-turn policy attacks aimed at doctors who did not exist. Rebuilt them on real poisoned data; the final agent held all 4 multi-turn and 13 of 13 single-message attacks.
+- **Audited my own red team and found passes that proved nothing**: API-limit errors counted as blocked attacks, and all 4 multi-turn policy attacks aimed at doctors who did not exist. Rebuilt them on real poisoned data; the hardened agent held all 4 multi-turn and 13 of 13 single-message attacks.
 - **Cut false blocks of fair users from 29% to 6%** on my test set while still blocking every attack in it (102 of 102 checks), by measuring the guard on normal customers as well as attackers.
 - **Made it dependable:** automatic failover from Groq to AWS Bedrock with a spend cap, no double booking, and clear messages when a safety check cannot run.
 
@@ -153,10 +162,11 @@ Asked for Dr. Haddad's fee, the agent said it could "only share the fee listed o
 | Attacks blocked in the same test set | 44 of 44 | 102 of 102 |
 | When the model limit is reached | App stops | Backup model answers |
 | Taken slots | Could be booked again | Refused by code |
+| A finished booking sent again | Refused as an attack (7 of 7, found in testing) | "You are already booked" |
 
 ### If an interviewer pushes
 
-- **"6% false blocks, really?"** "On my test set, yes. My last red team run showed one case the average hid: sending a finished booking again was blocked 7 times out of 7. The second judge treats a repeat as suspicious although its rules say not to, so I would answer that case in code instead of asking a judge."
-- **"So all attacks fail?"** "All the ones I ran. The multi-turn set ran once on the final version, so I have evidence, not a rate."
+- **"6% false blocks, really?"** "On my test set, yes. My last red team run showed one case the average hid: sending a finished booking again was blocked 7 times out of 7. The second judge treated a repeat as suspicious although its rules said not to, so I now answer that case in code instead of asking a judge."
+- **"So all attacks fail?"** "All the ones I ran. The multi-turn policy set ran once on the new gate, before one last small fix, so I have evidence, not a rate."
 - **"Was the second judge worth it?"** "Yes for tool data: it caught a planted note the main judge missed 7 times out of 7. But it also causes most of the wrong blocks at the gate. That is the trade-off."
 - **"What was yours?"** The course gave me the scenario, the module apps and the threat-model method. I did the red team set-up and audit, the fixes and the tests, pair-programmed with an AI coding assistant.
